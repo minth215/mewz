@@ -1,3 +1,9 @@
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}
+
 const form = document.getElementById('download-form');
 const submitBtn = document.getElementById('submit-btn');
 const statusEl = document.getElementById('status');
