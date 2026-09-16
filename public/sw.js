@@ -1,5 +1,6 @@
 const CACHE_NAME = 'yt-downloader-shell-v1';
-const SHELL_FILES = ['/', '/style.css', '/script.js', '/manifest.json'];
+// sw.js 기준 상대 경로. GitHub Pages 프로젝트 사이트(하위 경로)에서도 동작하도록 절대 경로를 쓰지 않는다.
+const SHELL_FILES = ['./', './style.css', './script.js', './manifest.json'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -17,10 +18,10 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// 앱 셸(정적 파일)만 캐시하고, /api/ 요청은 항상 네트워크로 보낸다.
+// 앱 셸(정적 파일)만 캐시한다. 다운로드 요청은 POST라 여기서 자동으로 걸러진다.
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-  if (request.method !== 'GET' || request.url.includes('/api/')) return;
+  if (request.method !== 'GET') return;
 
   event.respondWith(
     caches.match(request).then((cached) => cached || fetch(request))

@@ -1,0 +1,26 @@
+name = "youtube-downloader-proxy"
+main = "src/index.js"
+compatibility_date = "2026-09-01"
+
+[vars]
+ALLOWED_ORIGIN = "https://minth215.github.io"
+
+# youtube-mp36 (RapidAPI에서 흔히 쓰이는 mp3 변환 API)의 응답 형태를 기본값으로
+# 가정합니다. 다른 API를 구독했다면 이 값들을 해당 API 문서에 맞게 바꿔주세요.
+RAPIDAPI_MP3_HOST = "youtube-mp36.p.rapidapi.com"
+RAPIDAPI_MP3_PATH = "/dl"
+RAPIDAPI_MP3_ID_PARAM = "id"
+RAPIDAPI_MP3_LINK_FIELD = "link"
+RAPIDAPI_MP3_STATUS_FIELD = "status"
+RAPIDAPI_MP3_STATUS_OK_VALUE = "ok"
+
+# TODO: mp4 변환용으로 구독한 RapidAPI 정보를 채워주세요.
+# RAPIDAPI_MP4_HOST = ""
+# RAPIDAPI_MP4_PATH = "/dl"
+# RAPIDAPI_MP4_ID_PARAM = "id"
+# RAPIDAPI_MP4_LINK_FIELD = "link"
+# RAPIDAPI_MP4_STATUS_FIELD = "status"
+# RAPIDAPI_MP4_STATUS_OK_VALUE = "ok"
+
+# RAPIDAPI_KEY는 절대 여기에 적지 말고 아래 명령으로 시크릿으로 등록하세요:
+#   wrangler secret put RAPIDAPI_KEY

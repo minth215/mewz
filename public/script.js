@@ -1,6 +1,9 @@
+// worker/ 를 배포한 뒤 출력되는 실제 workers.dev 주소로 바꿔주세요.
+const WORKER_URL = 'https://youtube-downloader-proxy.YOUR-SUBDOMAIN.workers.dev';
+
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {});
+    navigator.serviceWorker.register('sw.js').catch(() => {});
   });
 }
 
@@ -29,13 +32,18 @@ form.addEventListener('submit', async (event) => {
     return;
   }
 
+  if (WORKER_URL.includes('YOUR-SUBDOMAIN')) {
+    setStatus('script.js의 WORKER_URL을 배포한 Cloudflare Worker 주소로 먼저 설정해주세요.', 'error');
+    return;
+  }
+
   const filename = sanitizeFilename(rawFilename) || 'download';
 
   submitBtn.disabled = true;
   setStatus('변환 중입니다. 파일 크기에 따라 시간이 걸릴 수 있어요...', 'loading');
 
   try {
-    const response = await fetch('/api/download', {
+    const response = await fetch(WORKER_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url, format }),

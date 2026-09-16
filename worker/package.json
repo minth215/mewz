@@ -1,0 +1,13 @@
+{
+  "name": "youtube-downloader-proxy-worker",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "secret:rapidapi": "wrangler secret put RAPIDAPI_KEY"
+  },
+  "devDependencies": {
+    "wrangler": "^4.132.0"
+  }
+}
