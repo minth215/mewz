@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>YouTube 다운로더</title>
+
+<link rel="manifest" href="manifest.json" />
+<meta name="theme-color" content="#ff5f6d" />
+
+<!-- iOS 홈 화면 추가(PWA) 지원 -->
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="YT 다운로더" />
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+<link rel="icon" href="icons/icon-192.png" />
+
+<link rel="stylesheet" href="downloader.css" />
+</head>
+<body>
+  <main class="card">
+    <h1>YouTube 다운로더</h1>
+    <p class="subtitle">유튜브 링크를 입력하고 형식을 선택해서 다운로드하세요.</p>
+
+    <form id="download-form">
+      <label for="url">유튜브 링크</label>
+      <input
+        type="text"
+        id="url"
+        name="url"
+        placeholder="https://www.youtube.com/watch?v=..."
+        required
+      />
+
+      <label for="format">파일 형식</label>
+      <select id="format" name="format">
+        <option value="mp4">MP4 (영상)</option>
+        <option value="mp3">MP3 (음성)</option>
+      </select>
+
+      <label for="filename">저장할 파일명</label>
+      <input
+        type="text"
+        id="filename"
+        name="filename"
+        placeholder="파일명을 입력하세요 (확장자 제외)"
+        required
+      />
+
+      <button type="submit" id="submit-btn">다운로드</button>
+    </form>
+
+    <div id="status" class="status" aria-live="polite"></div>
+    <p class="back-link"><a href="./">← 피아노로 돌아가기</a></p>
+  </main>
+
+  <script src="downloader.js"></script>
+</body>
+</html>

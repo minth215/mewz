@@ -1,0 +1,315 @@
+:root {
+  --bg: #15161a;
+  --panel: #1f2026;
+  --panel-border: #2c2e36;
+  --text: #e8e9ee;
+  --muted: #9a9cab;
+  --upper: #4f8cff;
+  --lower: #ff7a59;
+  --white-key: #fbfbfd;
+  --white-key-shade: #e4e5ea;
+  --black-key: #1b1c21;
+  --black-key-shade: #3a3c45;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.app {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding:
+    env(safe-area-inset-top)
+    env(safe-area-inset-right)
+    env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+
+.toolbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 44px;
+  padding: 0 12px;
+}
+
+.toolbar h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.toggle,
+.octave-btn {
+  font: inherit;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.toggle {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.toggle[aria-pressed="true"] {
+  background: #e8e9ee;
+  border-color: #e8e9ee;
+  color: #15161a;
+  font-weight: 600;
+}
+
+.volume {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.volume input {
+  width: 96px;
+  accent-color: #e8e9ee;
+}
+
+.toolbar-link {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  margin-left: 4px;
+}
+
+.keyboards {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 8px 8px;
+  touch-action: none;
+}
+
+.row {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  gap: 8px;
+}
+
+.row-controls {
+  flex: 0 0 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 4px;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  text-align: center;
+}
+
+.row-name {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.row[data-row="upper"] .row-name {
+  color: var(--upper);
+}
+
+.row[data-row="lower"] .row-name {
+  color: var(--lower);
+}
+
+.octave-btn {
+  height: 32px;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.octave-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.octave-label {
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.keyboard {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #000;
+}
+
+.key {
+  position: absolute;
+  top: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.key.white {
+  height: 100%;
+  background: linear-gradient(to bottom, var(--white-key-shade) 0%, var(--white-key) 12%, var(--white-key) 100%);
+  border-right: 1px solid #b9bac2;
+  border-radius: 0 0 5px 5px;
+  z-index: 1;
+}
+
+.key.black {
+  height: 60%;
+  background: linear-gradient(to bottom, var(--black-key) 0%, var(--black-key) 80%, var(--black-key-shade) 100%);
+  border-radius: 0 0 4px 4px;
+  box-shadow: 0 2px 3px rgba(0, 0, 0, 0.5);
+  z-index: 2;
+}
+
+.row[data-row="upper"] .key.white.active {
+  background: linear-gradient(to bottom, #c9dbff, #8fb5ff);
+}
+
+.row[data-row="upper"] .key.black.active {
+  background: linear-gradient(to bottom, #2f5fc4, var(--upper));
+}
+
+.row[data-row="lower"] .key.white.active {
+  background: linear-gradient(to bottom, #ffd9ce, #ffaa94);
+}
+
+.row[data-row="lower"] .key.black.active {
+  background: linear-gradient(to bottom, #c4492b, var(--lower));
+}
+
+.key .label {
+  margin-bottom: 6px;
+  font-size: 11px;
+  color: #8a8c98;
+  pointer-events: none;
+}
+
+.key.c-key .label {
+  color: #34363f;
+  font-weight: 700;
+}
+
+.hide-labels .key:not(.c-key) .label {
+  display: none;
+}
+
+.rotate-overlay {
+  display: none;
+}
+
+/* 터치 기기에서 세로 방향이면 가로로 돌리라는 안내를 띄운다 */
+@media (orientation: portrait) and (pointer: coarse) {
+  .rotate-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 17px;
+  }
+
+  .rotate-overlay svg {
+    animation: tilt 1.8s ease-in-out infinite;
+  }
+}
+
+@keyframes tilt {
+  0%, 20% { transform: rotate(0deg); }
+  60%, 100% { transform: rotate(-90deg); }
+}
+
+@media (max-height: 420px) {
+  .toolbar {
+    height: 38px;
+  }
+
+  .toolbar h1 {
+    font-size: 14px;
+  }
+
+  .toggle {
+    height: 28px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  .row-controls {
+    flex-basis: 46px;
+    gap: 4px;
+  }
+
+  .octave-btn {
+    height: 26px;
+    font-size: 16px;
+  }
+
+  .key .label {
+    font-size: 9px;
+    margin-bottom: 4px;
+  }
+}
+
+@media (max-width: 640px) {
+  .toolbar h1 {
+    display: none;
+  }
+
+  .volume span {
+    display: none;
+  }
+
+  .volume input {
+    width: 72px;
+  }
+}

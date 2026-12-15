@@ -2,57 +2,69 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<title>YouTube 다운로더</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<title>듀얼 피아노</title>
+<meta name="description" content="위/아래 두 줄 건반으로 동시에 연주하는 작곡용 피아노" />
 
 <link rel="manifest" href="manifest.json" />
-<meta name="theme-color" content="#ff5f6d" />
+<meta name="theme-color" content="#15161a" />
 
-<!-- iOS 홈 화면 추가(PWA) 지원 -->
 <meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-<meta name="apple-mobile-web-app-title" content="YT 다운로더" />
+<meta name="apple-mobile-web-app-title" content="듀얼 피아노" />
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
 <link rel="icon" href="icons/icon-192.png" />
 
-<link rel="stylesheet" href="style.css" />
+<link rel="stylesheet" href="piano.css" />
 </head>
 <body>
-  <main class="card">
-    <h1>YouTube 다운로더</h1>
-    <p class="subtitle">유튜브 링크를 입력하고 형식을 선택해서 다운로드하세요.</p>
+  <div class="app">
+    <header class="toolbar">
+      <h1>듀얼 피아노</h1>
+      <div class="controls">
+        <button type="button" id="sustain-btn" class="toggle" aria-pressed="false">서스테인</button>
+        <button type="button" id="labels-btn" class="toggle" aria-pressed="true">음이름</button>
+        <label class="volume">
+          <span>볼륨</span>
+          <input type="range" id="volume" min="0" max="100" value="70" />
+        </label>
+        <a class="toolbar-link" href="downloader.html">유튜브 변환</a>
+      </div>
+    </header>
 
-    <form id="download-form">
-      <label for="url">유튜브 링크</label>
-      <input
-        type="text"
-        id="url"
-        name="url"
-        placeholder="https://www.youtube.com/watch?v=..."
-        required
-      />
+    <main class="keyboards">
+      <section class="row" data-row="upper" aria-label="위 건반">
+        <div class="row-controls">
+          <span class="row-name">위</span>
+          <button type="button" class="octave-btn" data-action="up" aria-label="위 건반 한 옥타브 올리기">+</button>
+          <span class="octave-label"></span>
+          <button type="button" class="octave-btn" data-action="down" aria-label="위 건반 한 옥타브 내리기">−</button>
+        </div>
+        <div class="keyboard"></div>
+      </section>
 
-      <label for="format">파일 형식</label>
-      <select id="format" name="format">
-        <option value="mp4">MP4 (영상)</option>
-        <option value="mp3">MP3 (음성)</option>
-      </select>
+      <section class="row" data-row="lower" aria-label="아래 건반">
+        <div class="row-controls">
+          <span class="row-name">아래</span>
+          <button type="button" class="octave-btn" data-action="up" aria-label="아래 건반 한 옥타브 올리기">+</button>
+          <span class="octave-label"></span>
+          <button type="button" class="octave-btn" data-action="down" aria-label="아래 건반 한 옥타브 내리기">−</button>
+        </div>
+        <div class="keyboard"></div>
+      </section>
+    </main>
+  </div>
 
-      <label for="filename">저장할 파일명</label>
-      <input
-        type="text"
-        id="filename"
-        name="filename"
-        placeholder="파일명을 입력하세요 (확장자 제외)"
-        required
-      />
+  <div class="rotate-overlay" role="alert">
+    <svg viewBox="0 0 64 64" width="72" height="72" aria-hidden="true">
+      <rect x="22" y="8" width="20" height="36" rx="3" fill="none" stroke="currentColor" stroke-width="3" />
+      <path d="M12 50 A22 22 0 0 0 46 56" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
+      <path d="M46 56 l-7 -1 M46 56 l-2 -7" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
+    </svg>
+    <p>가로로 돌려서 사용해 주세요</p>
+  </div>
 
-      <button type="submit" id="submit-btn">다운로드</button>
-    </form>
-
-    <div id="status" class="status" aria-live="polite"></div>
-  </main>
-
-  <script src="script.js"></script>
+  <script src="piano.js"></script>
 </body>
 </html>

@@ -1,11 +1,18 @@
-const CACHE_NAME = 'yt-downloader-shell-v1';
+const CACHE_NAME = 'dual-piano-v1';
 // sw.js 기준 상대 경로. GitHub Pages 프로젝트 사이트(하위 경로)에서도 동작하도록 절대 경로를 쓰지 않는다.
-const SHELL_FILES = ['./', './style.css', './script.js', './manifest.json'];
+const SHELL_FILES = [
+  './',
+  './index.html',
+  './piano.css',
+  './piano.js',
+  './manifest.json',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './icons/apple-touch-icon.png',
+];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_FILES))
-  );
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_FILES)));
   self.skipWaiting();
 });
 
@@ -18,12 +25,20 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// 앱 셸(정적 파일)만 캐시한다. 다운로드 요청은 POST라 여기서 자동으로 걸러진다.
+// 네트워크 우선: 새로 배포한 버전이 바로 반영되고, 오프라인일 때만 캐시를 쓴다.
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-  if (request.method !== 'GET') return;
+  if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
 
   event.respondWith(
-    caches.match(request).then((cached) => cached || fetch(request))
+    fetch(request)
+      .then((response) => {
+        if (response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+        }
+        return response;
+      })
+      .catch(() => caches.match(request).then((cached) => cached || caches.match('./')))
   );
 });

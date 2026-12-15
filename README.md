@@ -1,44 +1,38 @@
-# YouTube 다운로더
+# 듀얼 피아노
 
-유튜브 링크를 입력하면 MP3(음성) 또는 MP4(영상)로 변환해서 다운로드할 수 있는 웹 서비스입니다. 아이패드 등에서 PWA(홈 화면 추가)로 사용할 수 있습니다.
+작곡할 때 쓰는 웹 피아노입니다. 위/아래 두 줄 건반을 동시에 칠 수 있고, 로그인 없이 바로 사용합니다. 휴대폰·태블릿에서는 홈 화면에 추가(PWA)해서 가로로 돌려 사용하세요.
+
+배포 주소: https://minth215.github.io/YoutubeMusic/
+
+## 기능
+
+- **두 줄 건반**: 위(파랑)·아래(주황) 건반을 여러 손가락으로 동시에 연주 (멀티터치, 누른 채로 미끄러지면 글리산도)
+- **줄별 옥타브 이동**: 각 줄 왼쪽의 `+`/`−` 버튼으로 음역을 따로 조절 (기본값 위 C4~, 아래 C2~)
+- **화면 크기에 맞춘 건반 수**: 휴대폰 가로 2옥타브, 아이패드 가로 3옥타브, 데스크톱 4옥타브
+- **서스테인 / 음이름 표시 / 볼륨** 조절
+- **컴퓨터 키보드 연주**: 아래 건반은 `Z S X D C V …`, 위 건반은 `Q 2 W 3 E R …` (한/영 상태와 무관)
+- 소리는 Web Audio API로 합성하므로 별도 음원 파일이나 서버가 필요 없습니다.
+- 설정(옥타브·음이름·볼륨)은 브라우저에 저장되어 다음에 열어도 유지됩니다.
+
+## 모바일에서 사용하기
+
+1. 사파리(iOS) 또는 크롬(Android)으로 배포 주소에 접속
+2. 공유 → **홈 화면에 추가**
+3. 홈 화면 아이콘으로 실행 후 기기를 **가로로** 돌려서 사용 (세로일 때는 안내 화면이 표시됩니다)
+
+iOS에서는 무음 스위치가 켜져 있어도 소리가 나도록 설정되어 있습니다(iOS 16.4 이상).
 
 ## 구조
 
-개인 저용량 사용(하루 수 회)을 전제로, 직접 서버(VPS)를 띄우지 않고 **RapidAPI + Cloudflare Worker** 조합으로 동작합니다.
+- `public/` — GitHub Pages로 배포되는 정적 사이트
+  - `index.html`, `piano.css`, `piano.js` — 피아노 (메인)
+  - `downloader.html` — 이전 기능인 유튜브 변환 페이지 (보조, `worker/` 설정이 필요)
+  - `manifest.json`, `sw.js`, `icons/` — PWA 설정
+- `worker/` — 유튜브 변환 페이지용 Cloudflare Worker 프록시 ([설정 방법](worker/README.md))
+- `.github/workflows/deploy-pages.yml` — `main`에 푸시하면 `public/`을 GitHub Pages로 자동 배포
 
-```
-브라우저(아이패드 등)
-   │  GitHub Pages에서 정적 파일 로드 (public/)
-   ▼
-public/script.js
-   │  POST { url, format }
-   ▼
-Cloudflare Worker (worker/)   ← RapidAPI 키를 시크릿으로 보관, CORS 처리
-   │  RapidAPI 호출 후 변환된 파일을 스트리밍으로 전달
-   ▼
-RapidAPI (유튜브 mp3/mp4 변환 API, 제3자 서비스)
-```
-
-- `public/` — GitHub Pages로 배포되는 정적 프론트엔드 (링크 입력, 형식 선택, 파일명 입력 폼)
-- `worker/` — RapidAPI 키를 감추기 위한 Cloudflare Worker 프록시. 자세한 배포 방법은 [`worker/README.md`](worker/README.md) 참고
-
-## 최초 설정 (한 번만)
-
-1. **RapidAPI 구독**: RapidAPI에서 유튜브 mp3/mp4 변환 API를 구독하고 키를 발급받습니다.
-2. **Worker 배포**: [`worker/README.md`](worker/README.md) 안내에 따라 Cloudflare Worker를 배포하고, RapidAPI 키를 시크릿으로 등록합니다.
-3. **프론트엔드 연결**: `public/script.js`의 `WORKER_URL` 상수를 배포된 Worker 주소로 바꿉니다.
-4. **GitHub Pages 활성화**: 저장소 Settings → Pages → Source를 **"GitHub Actions"**로 설정합니다. 이후 `main` 브랜치에 푸시하면 `.github/workflows/deploy-pages.yml`이 자동으로 `public/`을 배포합니다.
-
-## 로컬에서 프론트엔드만 미리보기
+## 로컬에서 실행
 
 ```bash
 npx serve public
 ```
-
-(RapidAPI/Worker 연동 없이 화면 UI만 확인할 때 사용)
-
-## 주의사항
-
-- RapidAPI는 무료 요금제라도 초과 사용 시 자동 과금될 수 있으니, RapidAPI 대시보드에서 사용량 한도(하드 리밋)를 걸어두는 것을 권장합니다.
-- 유튜브 정책 변경으로 RapidAPI 쪽 변환 API가 예고 없이 중단되거나 응답 형식이 바뀔 수 있습니다. `worker/wrangler.toml`의 `RAPIDAPI_*` 값으로 조정하거나 `worker/src/index.js`를 API 문서에 맞게 수정하세요.
-- 저작권이 있는 콘텐츠를 다운로드할 경우 해당 콘텐츠의 이용 약관 및 저작권법을 준수해야 합니다. 개인적인 용도로만 사용하세요.
