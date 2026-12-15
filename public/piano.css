@@ -239,37 +239,31 @@ body {
   display: none;
 }
 
-.rotate-overlay {
-  display: none;
-}
-
-/* 터치 기기에서 세로 방향이면 가로로 돌리라는 안내를 띄운다 */
+/*
+ * 터치 기기를 세로로 들고 있으면 앱 전체를 90° 돌려 가로 레이아웃을 그대로 보여준다.
+ * 기기를 실제로 가로로 돌리면(회전 잠금 해제 시) 브라우저가 가로 모드가 되어 이 규칙은 빠진다.
+ * 돌린 상태에서는 화면의 위·오른쪽·아래·왼쪽 안전 영역이 앱의 왼쪽·위·오른쪽·아래가 된다.
+ */
 @media (orientation: portrait) and (pointer: coarse) {
-  .rotate-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 100;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 12px;
-    background: var(--bg);
-    color: var(--text);
-    font-size: 17px;
-  }
-
-  .rotate-overlay svg {
-    animation: tilt 1.8s ease-in-out infinite;
+  .app {
+    inset: auto;
+    top: 0;
+    left: 0;
+    width: 100vh;
+    width: 100dvh;
+    height: 100vw;
+    transform-origin: top left;
+    transform: rotate(90deg) translateY(-100%);
+    padding:
+      env(safe-area-inset-right)
+      env(safe-area-inset-bottom)
+      env(safe-area-inset-left)
+      env(safe-area-inset-top);
   }
 }
 
-@keyframes tilt {
-  0%, 20% { transform: rotate(0deg); }
-  60%, 100% { transform: rotate(-90deg); }
-}
-
-@media (max-height: 420px) {
+/* 높이가 낮은 화면(휴대폰 가로, 또는 돌려 보여주는 휴대폰 세로) */
+@media (max-height: 420px), (orientation: portrait) and (pointer: coarse) and (max-width: 420px) {
   .toolbar {
     height: 38px;
   }
@@ -300,7 +294,10 @@ body {
   }
 }
 
-@media (max-width: 640px) {
+/* 폭이 좁은 화면. 돌려 보여줄 때는 화면 높이가 앱의 폭이 된다 */
+@media (max-width: 640px) and (orientation: landscape),
+  (max-width: 640px) and (pointer: fine),
+  (orientation: portrait) and (pointer: coarse) and (max-height: 640px) {
   .toolbar h1 {
     display: none;
   }
