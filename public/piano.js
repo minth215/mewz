@@ -6,13 +6,17 @@ if ('serviceWorker' in navigator) {
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const WHITE_SEMITONES = new Set([0, 2, 4, 5, 7, 9, 11]);
-const MIN_WHITE_KEY_PX = 44;
-const MIN_OCTAVE = 1;
-const MAX_TOP_OCTAVE = 8;
+const LOWEST_MIDI = 21; // A0
+const HIGHEST_MIDI = 108; // C8
+const WHITE_KEY_COUNT = 52;
+const DEFAULT_KEY_PX = 36;
+// 건반 수 +/− 버튼이 오가는 단계 (보이는 흰 건반 수)
+const VISIBLE_STEPS = [10, 14, 17, 21, 24, 28, 31, 35, 42, 52];
 const MAX_VOICES = 32;
 const STORAGE_KEY = 'dual-piano-settings';
 
 // 컴퓨터 키보드로 연주할 때: 아래 건반은 Z열, 위 건반은 Q열 (물리 키 기준이라 한/영 상태와 무관)
+// 각 줄에서 보이는 범위의 첫 번째 C부터 시작한다.
 const KEYMAP = {
   lower: ['KeyZ', 'KeyS', 'KeyX', 'KeyD', 'KeyC', 'KeyV', 'KeyG', 'KeyB', 'KeyH', 'KeyN', 'KeyJ', 'KeyM',
     'Comma', 'KeyL', 'Period', 'Semicolon', 'Slash'],
@@ -22,10 +26,11 @@ const KEYMAP = {
 
 const settings = loadSettings();
 let sustainOn = false;
-let octaveCount = 2;
+let visibleWhite = 21;
 
 function loadSettings() {
-  const defaults = { upperStart: 4, lowerStart: 2, labels: true, volume: 0.7 };
+  // upperWhite/lowerWhite: 각 줄에서 보이는 첫 흰 건반 (0 = A0), visibleWhite: null이면 화면 폭에 맞춤
+  const defaults = { upperWhite: null, lowerWhite: null, visibleWhite: null, labels: true, volume: 0.7 };
   try {
     return { ...defaults, ...JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') };
   } catch {
@@ -218,92 +223,171 @@ function releaseAll() {
   pointersDown.clear();
 }
 
-/* ---------- 건반 그리기 ---------- */
+/* ---------- 건반 그리기 / 보이는 범위 ---------- */
+
+// 흰 건반 순서(0 = A0 … 51 = C8) → MIDI 번호
+const WHITE_MIDIS = [];
+for (let midi = LOWEST_MIDI; midi <= HIGHEST_MIDI; midi++) {
+  if (WHITE_SEMITONES.has(midi % 12)) WHITE_MIDIS.push(midi);
+}
+const C4_WHITE = WHITE_MIDIS.indexOf(60);
+
+function makeRow(name, settingKey) {
+  const el = document.querySelector(`.row[data-row="${name}"]`);
+  const navigator = document.querySelector(`.navigator[data-row="${name}"]`);
+  return {
+    el,
+    navigator,
+    settingKey,
+    strip: el.querySelector('.strip'),
+    minimap: navigator.querySelector('.minimap'),
+    minimapWindow: navigator.querySelector('.minimap-window'),
+    start: 0,
+  };
+}
 
 const rows = {
-  upper: { el: document.querySelector('[data-row="upper"]'), settingKey: 'upperStart' },
-  lower: { el: document.querySelector('[data-row="lower"]'), settingKey: 'lowerStart' },
+  upper: makeRow('upper', 'upperWhite'),
+  lower: makeRow('lower', 'lowerWhite'),
 };
 
-function maxStartOctave() {
-  return MAX_TOP_OCTAVE - octaveCount;
+function noteName(midi) {
+  return NOTE_NAMES[midi % 12] + (Math.floor(midi / 12) - 1);
 }
 
-function clampStart(value) {
-  return Math.min(Math.max(value, MIN_OCTAVE), maxStartOctave());
-}
-
-function buildRow(row) {
-  const keyboard = row.el.querySelector('.keyboard');
-  keyboard.textContent = '';
-
-  const startOctave = settings[row.settingKey];
-  const startMidi = 12 * (startOctave + 1);
-  const endMidi = startMidi + octaveCount * 12;
-  const whiteWidth = 100 / (octaveCount * 7 + 1);
+// 88건반을 container 안에 그린다. 위치와 폭은 흰 건반 52개 기준 백분율이라 크기가 바뀌어도 다시 그릴 필요가 없다.
+function drawKeys(container, keyClass, playable) {
+  const whiteWidth = 100 / WHITE_KEY_COUNT;
   const blackWidth = whiteWidth * 0.62;
   let whiteIndex = 0;
 
-  for (let midi = startMidi; midi <= endMidi; midi++) {
+  for (let midi = LOWEST_MIDI; midi <= HIGHEST_MIDI; midi++) {
     const semitone = midi % 12;
-    const octave = Math.floor(midi / 12) - 1;
     const key = document.createElement('div');
-    key.dataset.midi = String(midi);
 
     if (WHITE_SEMITONES.has(semitone)) {
-      key.className = semitone === 0 ? 'key white c-key' : 'key white';
+      key.className = semitone === 0 ? `${keyClass} white c-key` : `${keyClass} white`;
       key.style.left = `${whiteIndex * whiteWidth}%`;
       key.style.width = `${whiteWidth}%`;
-      const label = document.createElement('span');
-      label.className = 'label';
-      label.textContent = semitone === 0 ? `C${octave}` : NOTE_NAMES[semitone];
-      key.appendChild(label);
+      if (playable) {
+        const label = document.createElement('span');
+        label.className = 'label';
+        label.textContent = semitone === 0 ? noteName(midi) : NOTE_NAMES[semitone];
+        key.appendChild(label);
+      }
       whiteIndex++;
     } else {
-      key.className = 'key black';
+      key.className = `${keyClass} black`;
       key.style.left = `${whiteIndex * whiteWidth - blackWidth / 2}%`;
       key.style.width = `${blackWidth}%`;
     }
 
-    keyboard.appendChild(key);
+    if (playable) key.dataset.midi = String(midi);
+    container.appendChild(key);
   }
-
-  row.el.querySelector('.octave-label').textContent = `C${startOctave}–C${startOctave + octaveCount}`;
-  row.el.querySelector('[data-action="up"]').disabled = startOctave >= maxStartOctave();
-  row.el.querySelector('[data-action="down"]').disabled = startOctave <= MIN_OCTAVE;
 }
 
-function buildAll() {
-  releaseAll();
-  Object.values(rows).forEach((row) => {
-    settings[row.settingKey] = clampStart(settings[row.settingKey]);
-    buildRow(row);
-  });
+function maxStart() {
+  return WHITE_KEY_COUNT - visibleWhite;
 }
 
-function computeOctaveCount() {
+function applyRow(row) {
+  row.strip.style.width = `${(WHITE_KEY_COUNT / visibleWhite) * 100}%`;
+  row.strip.style.transform = `translateX(${(-row.start / WHITE_KEY_COUNT) * 100}%)`;
+  row.minimapWindow.style.left = `${(row.start / WHITE_KEY_COUNT) * 100}%`;
+  row.minimapWindow.style.width = `${(visibleWhite / WHITE_KEY_COUNT) * 100}%`;
+
+  const first = WHITE_MIDIS[row.start];
+  const last = WHITE_MIDIS[row.start + visibleWhite - 1];
+  row.minimap.setAttribute('aria-valuetext', `${noteName(first)}–${noteName(last)}`);
+  row.navigator.querySelector('[data-step="-7"]').disabled = row.start <= 0;
+  row.navigator.querySelector('[data-step="7"]').disabled = row.start >= maxStart();
+}
+
+function setRowStart(row, value, save = true) {
+  row.start = Math.min(Math.max(Math.round(value), 0), maxStart());
+  settings[row.settingKey] = row.start;
+  applyRow(row);
+  if (save) saveSettings();
+}
+
+// 보이는 건반 수를 바꿀 때 두 줄 모두 지금 보고 있는 범위의 가운데를 유지한다
+function setVisibleWhite(count) {
+  const next = Math.min(Math.max(count, VISIBLE_STEPS[0]), WHITE_KEY_COUNT);
+  const centers = Object.values(rows).map((row) => row.start + visibleWhite / 2);
+  visibleWhite = next;
+  Object.values(rows).forEach((row, i) => setRowStart(row, centers[i] - visibleWhite / 2, false));
+  updateZoomControls();
+}
+
+function autoVisibleWhite() {
   const width = rows.upper.el.querySelector('.keyboard').clientWidth;
-  const fit = Math.floor((width / MIN_WHITE_KEY_PX - 1) / 7);
-  return Math.min(Math.max(fit, 1), 4);
+  return Math.min(Math.max(Math.round(width / DEFAULT_KEY_PX), VISIBLE_STEPS[0]), WHITE_KEY_COUNT);
 }
 
 function handleResize() {
-  const next = computeOctaveCount();
-  if (next !== octaveCount) {
-    octaveCount = next;
-    buildAll();
-  }
+  if (settings.visibleWhite) return;
+  const auto = autoVisibleWhite();
+  if (auto !== visibleWhite) setVisibleWhite(auto);
+}
+
+function initRows() {
+  visibleWhite = Math.min(Math.max(settings.visibleWhite || autoVisibleWhite(), VISIBLE_STEPS[0]), WHITE_KEY_COUNT);
+  Object.values(rows).forEach((row) => row.strip.classList.add('dragging'));
+  setRowStart(rows.upper, settings.upperWhite ?? C4_WHITE, false);
+  setRowStart(rows.lower, settings.lowerWhite ?? C4_WHITE - visibleWhite, false);
+  updateZoomControls();
+  // 처음 위치로 옮기는 동안에는 애니메이션을 끈다
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    Object.values(rows).forEach((row) => row.strip.classList.remove('dragging'));
+  }));
+}
+
+/* ---------- 범위 미니맵 ---------- */
+
+// 미니맵에서 누른 위치를 흰 건반 단위로. 화면을 돌려 보여줄 때는 미니맵의 가로축이 화면의 세로축이다.
+function minimapPosition(minimap, event) {
+  const rect = minimap.getBoundingClientRect();
+  const rotated = document.documentElement.classList.contains('rotated');
+  const fraction = rotated
+    ? (event.clientY - rect.top) / rect.height
+    : (event.clientX - rect.left) / rect.width;
+  return fraction * WHITE_KEY_COUNT;
 }
 
 Object.values(rows).forEach((row) => {
-  row.el.querySelectorAll('.octave-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const step = btn.dataset.action === 'up' ? 1 : -1;
-      settings[row.settingKey] = clampStart(settings[row.settingKey] + step);
-      saveSettings();
-      releaseAll();
-      buildRow(row);
-    });
+  drawKeys(row.strip, 'key', true);
+  drawKeys(row.navigator.querySelector('.minimap-keys'), 'mini-key', false);
+
+  // 창 안을 잡으면 잡은 지점을 유지한 채 끌고, 창 밖을 누르면 그 위치로 창 가운데를 옮긴다
+  let grabOffset = null;
+
+  row.minimap.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
+    row.minimap.setPointerCapture(event.pointerId);
+    const position = minimapPosition(row.minimap, event);
+    const inside = position >= row.start && position <= row.start + visibleWhite;
+    grabOffset = inside ? position - row.start : visibleWhite / 2;
+    setRowStart(row, position - grabOffset, false);
+  });
+
+  row.minimap.addEventListener('pointermove', (event) => {
+    if (grabOffset === null) return;
+    row.strip.classList.add('dragging');
+    setRowStart(row, minimapPosition(row.minimap, event) - grabOffset, false);
+  });
+
+  const endDrag = () => {
+    if (grabOffset === null) return;
+    grabOffset = null;
+    row.strip.classList.remove('dragging');
+    saveSettings();
+  };
+  row.minimap.addEventListener('pointerup', endDrag);
+  row.minimap.addEventListener('pointercancel', endDrag);
+
+  row.navigator.querySelectorAll('.nav-step').forEach((btn) => {
+    btn.addEventListener('click', () => setRowStart(row, row.start + Number(btn.dataset.step)));
   });
 });
 
@@ -366,8 +450,9 @@ function keyForCode(code) {
     const offset = codes.indexOf(code);
     if (offset === -1) continue;
     const row = rows[rowName];
-    const midi = 12 * (settings[row.settingKey] + 1) + offset;
-    return row.el.querySelector(`.key[data-midi="${midi}"]`);
+    let base = WHITE_MIDIS[row.start];
+    while (base % 12 !== 0) base++;
+    return row.strip.querySelector(`.key[data-midi="${base + offset}"]`);
   }
   return null;
 }
@@ -404,6 +489,29 @@ labelsBtn.addEventListener('click', () => {
   applyLabels();
 });
 
+const zoomLabel = document.querySelector('.zoom-label');
+const zoomButtons = document.querySelectorAll('.zoom-btn');
+
+function updateZoomControls() {
+  zoomLabel.textContent = visibleWhite >= WHITE_KEY_COUNT ? '88건반' : `${(visibleWhite / 7).toFixed(1)}옥타브`;
+  zoomButtons.forEach((btn) => {
+    btn.disabled = btn.dataset.zoom === '1' ? visibleWhite >= WHITE_KEY_COUNT : visibleWhite <= VISIBLE_STEPS[0];
+  });
+}
+
+zoomButtons.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const more = btn.dataset.zoom === '1';
+    const next = more
+      ? VISIBLE_STEPS.find((step) => step > visibleWhite)
+      : [...VISIBLE_STEPS].reverse().find((step) => step < visibleWhite);
+    if (!next) return;
+    settings.visibleWhite = next;
+    setVisibleWhite(next);
+    saveSettings();
+  });
+});
+
 volumeInput.value = String(Math.round(settings.volume * 100));
 volumeInput.addEventListener('input', () => setVolume(Number(volumeInput.value) / 100));
 volumeInput.addEventListener('change', saveSettings);
@@ -421,5 +529,4 @@ window.addEventListener('resize', handleResize);
 window.addEventListener('orientationchange', handleResize);
 
 applyLabels();
-octaveCount = computeOctaveCount();
-buildAll();
+initRows();

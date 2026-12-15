@@ -44,10 +44,18 @@
 <body>
   <div class="app">
     <header class="toolbar">
-      <h1>듀얼 피아노</h1>
-      <div class="controls">
+      <div class="toolbar-side left">
         <button type="button" id="sustain-btn" class="toggle" aria-pressed="false">서스테인</button>
         <button type="button" id="labels-btn" class="toggle" aria-pressed="true">음이름</button>
+      </div>
+
+      <div class="navigator" data-row="upper">
+        <button type="button" class="nav-step" data-step="-7" aria-label="위 건반 한 옥타브 왼쪽으로">‹</button>
+        <div class="minimap" role="slider" aria-label="위 건반 범위"><div class="minimap-keys"></div><div class="minimap-window"></div></div>
+        <button type="button" class="nav-step" data-step="7" aria-label="위 건반 한 옥타브 오른쪽으로">›</button>
+      </div>
+
+      <div class="toolbar-side right">
         <label class="volume">
           <span>볼륨</span>
           <input type="range" id="volume" min="0" max="100" value="70" />
@@ -58,23 +66,27 @@
 
     <main class="keyboards">
       <section class="row" data-row="upper" aria-label="위 건반">
-        <div class="row-controls">
-          <span class="row-name">위</span>
-          <button type="button" class="octave-btn" data-action="up" aria-label="위 건반 한 옥타브 올리기">+</button>
-          <span class="octave-label"></span>
-          <button type="button" class="octave-btn" data-action="down" aria-label="위 건반 한 옥타브 내리기">−</button>
-        </div>
-        <div class="keyboard"></div>
+        <div class="keyboard"><div class="strip"></div></div>
       </section>
 
-      <section class="row" data-row="lower" aria-label="아래 건반">
-        <div class="row-controls">
-          <span class="row-name">아래</span>
-          <button type="button" class="octave-btn" data-action="up" aria-label="아래 건반 한 옥타브 올리기">+</button>
-          <span class="octave-label"></span>
-          <button type="button" class="octave-btn" data-action="down" aria-label="아래 건반 한 옥타브 내리기">−</button>
+      <div class="midbar">
+        <div class="toolbar-side left"></div>
+        <div class="navigator" data-row="lower">
+          <button type="button" class="nav-step" data-step="-7" aria-label="아래 건반 한 옥타브 왼쪽으로">‹</button>
+          <div class="minimap" role="slider" aria-label="아래 건반 범위"><div class="minimap-keys"></div><div class="minimap-window"></div></div>
+          <button type="button" class="nav-step" data-step="7" aria-label="아래 건반 한 옥타브 오른쪽으로">›</button>
         </div>
-        <div class="keyboard"></div>
+        <div class="toolbar-side right">
+          <div class="zoom" aria-label="보이는 건반 수">
+            <button type="button" class="zoom-btn" data-zoom="-1" aria-label="건반 적게(크게)">−</button>
+            <span class="zoom-label"></span>
+            <button type="button" class="zoom-btn" data-zoom="1" aria-label="건반 많이(작게)">+</button>
+          </div>
+        </div>
+      </div>
+
+      <section class="row" data-row="lower" aria-label="아래 건반">
+        <div class="keyboard"><div class="strip"></div></div>
       </section>
     </main>
   </div>
