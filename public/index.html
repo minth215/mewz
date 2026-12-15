@@ -17,6 +17,29 @@
 <link rel="icon" href="icons/icon-192.png" />
 
 <link rel="stylesheet" href="piano.css" />
+<script>
+  // 첫 화면을 그리기 전에 레이아웃 모드를 정한다.
+  // 트랙패드가 연결된 아이패드는 CSS에서 pointer: fine으로 잡히므로 터치스크린 유무로 판단한다.
+  (function () {
+    var touch = navigator.maxTouchPoints > 0 || matchMedia('(any-pointer: coarse)').matches;
+    var root = document.documentElement;
+    function update() {
+      var w = window.innerWidth;
+      var h = window.innerHeight;
+      var rotated = touch && h > w;
+      var appWidth = rotated ? h : w;
+      var appHeight = rotated ? w : h;
+      root.style.setProperty('--app-width', appWidth + 'px');
+      root.style.setProperty('--app-height', appHeight + 'px');
+      root.classList.toggle('rotated', rotated);
+      root.classList.toggle('compact', appHeight <= 420);
+      root.classList.toggle('narrow', appWidth <= 640);
+    }
+    update();
+    window.addEventListener('resize', update);
+    window.addEventListener('orientationchange', update);
+  })();
+</script>
 </head>
 <body>
   <div class="app">
