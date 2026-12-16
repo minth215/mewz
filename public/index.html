@@ -76,7 +76,7 @@
           </svg>
         </button>
 
-        <div class="tone">
+        <div class="dropdown">
           <button type="button" id="tone-btn" class="icon-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="tone-menu" aria-label="톤" title="톤">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M10 17.5V5.2l9-2.2v11.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
@@ -84,24 +84,43 @@
               <ellipse cx="16.2" cy="14.6" rx="3.2" ry="2.5" fill="currentColor" />
             </svg>
           </button>
-          <div class="tone-menu" id="tone-menu" role="menu" aria-label="톤 선택" hidden></div>
+          <div class="dropdown-menu" id="tone-menu" role="menu" aria-label="톤 선택" hidden></div>
         </div>
 
         <div class="transpose" role="group" aria-label="조 옮김">
           <span class="transpose-caption">조 옮김</span>
           <button type="button" class="nav-step" data-transpose="-1" aria-label="반음 내리기">‹</button>
-          <button type="button" class="transpose-label" aria-live="polite" title="눌러서 C(0)으로 되돌리기">C(0)</button>
+          <div class="dropdown">
+            <button type="button" id="transpose-btn" class="select-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="transpose-menu">
+              <span class="transpose-label">C(0)</span>
+            </button>
+            <div class="dropdown-menu transpose-menu" id="transpose-menu" role="menu" aria-label="조 선택" hidden></div>
+          </div>
           <button type="button" class="nav-step" data-transpose="1" aria-label="반음 올리기">›</button>
         </div>
       </div>
 
       <div class="toolbar-side right">
-        <button type="button" id="labels-btn" class="toggle" aria-pressed="true">음이름</button>
-        <label class="volume">
-          <span>볼륨</span>
-          <input type="range" id="volume" min="0" max="100" value="70" />
-        </label>
-        <a class="toolbar-link" href="downloader.html">유튜브 변환</a>
+        <div class="dropdown">
+          <button type="button" id="cat-btn" class="cat-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="cat-menu" aria-label="메뉴" title="메뉴">
+            <!-- 턱시도 고양이 -->
+            <svg viewBox="0 0 48 44" aria-hidden="true">
+              <path class="cat-fur" d="M7 25C7 18 8.4 12 10 4.5l9.6 7.2c2.9-.8 5.9-.8 8.8 0L38 4.5c1.6 7.5 3 13.5 3 20.5 0 8.6-7.6 15-17 15S7 33.6 7 25Z" />
+              <path d="M12.2 9.6l.9 4.2 3.3-2.1Z M35.8 9.6l-.9 4.2-3.3-2.1Z" fill="#e79aac" />
+              <path d="M24 17.5c-1.9 4.6-5.6 8.4-8.4 12 1.2 5.4 4.6 8.9 8.4 8.9s7.2-3.5 8.4-8.9c-2.8-3.6-6.5-7.4-8.4-12Z" fill="#f4f4f6" />
+              <ellipse cx="16.8" cy="24.2" rx="3.1" ry="3.4" fill="#d4ec6e" />
+              <ellipse cx="31.2" cy="24.2" rx="3.1" ry="3.4" fill="#d4ec6e" />
+              <ellipse cx="16.8" cy="24.4" rx="1.05" ry="2.6" fill="#111" />
+              <ellipse cx="31.2" cy="24.4" rx="1.05" ry="2.6" fill="#111" />
+              <path d="M22 29.4h4l-2 2.3Z" fill="#e79aac" />
+              <path d="M24 31.7v1.2m0 0c-.8 1-2.2 1.1-3 .3m3-.3c.8 1 2.2 1.1 3 .3" fill="none" stroke="#6b6d78" stroke-width=".8" stroke-linecap="round" />
+              <path d="M17.5 31.2 6 29.8M17.5 33 6.2 34.6M30.5 31.2 42 29.8M30.5 33l11.3 1.6" fill="none" stroke="#c9cbd3" stroke-width=".7" stroke-linecap="round" />
+            </svg>
+          </button>
+          <div class="dropdown-menu align-right" id="cat-menu" role="menu" aria-label="메뉴" hidden>
+            <a class="menu-option" role="menuitem" href="downloader.html">유튜브 변환</a>
+          </div>
+        </div>
       </div>
     </header>
 

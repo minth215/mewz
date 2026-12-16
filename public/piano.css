@@ -70,7 +70,6 @@ body {
   justify-content: flex-end;
 }
 
-.toggle,
 .nav-step,
 .zoom-btn {
   font: inherit;
@@ -79,20 +78,6 @@ body {
   border: 1px solid var(--panel-border);
   border-radius: 8px;
   cursor: pointer;
-}
-
-.toggle {
-  height: 32px;
-  padding: 0 12px;
-  font-size: 13px;
-  white-space: nowrap;
-}
-
-.toggle[aria-pressed="true"] {
-  background: #e8e9ee;
-  border-color: #e8e9ee;
-  color: #15161a;
-  font-weight: 600;
 }
 
 /* 원형 아이콘 버튼 (서스테인, 톤) */
@@ -122,12 +107,12 @@ body {
   color: #15161a;
 }
 
-/* 톤 드롭다운 */
-.tone {
+/* 드롭다운 (톤, 조 옮김, 고양이 메뉴) */
+.dropdown {
   position: relative;
 }
 
-.tone-menu {
+.dropdown-menu {
   position: absolute;
   top: calc(100% + 6px);
   left: 0;
@@ -140,11 +125,16 @@ body {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
 }
 
-.tone-menu[hidden] {
+.dropdown-menu[hidden] {
   display: none;
 }
 
-.tone-option {
+.dropdown-menu.align-right {
+  left: auto;
+  right: 0;
+}
+
+.menu-option {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -156,22 +146,24 @@ body {
   text-align: left;
   background: none;
   border: 0;
+  text-decoration: none;
+  white-space: nowrap;
   border-radius: 6px;
   cursor: pointer;
 }
 
-.tone-option::before {
+.menu-option[role="menuitemradio"]::before {
   content: "";
   flex: 0 0 14px;
   text-align: center;
 }
 
-.tone-option[aria-checked="true"]::before {
+.menu-option[aria-checked="true"]::before {
   content: "✓";
 }
 
-.tone-option:hover,
-.tone-option:focus-visible {
+.menu-option:hover,
+.menu-option:focus-visible {
   background: rgba(255, 255, 255, 0.08);
   outline: none;
 }
@@ -191,21 +183,89 @@ body {
   white-space: nowrap;
 }
 
-.transpose-label {
-  min-width: 64px;
+/* 셀렉트박스처럼 생긴 현재 조 버튼 */
+.select-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 84px;
   height: 30px;
-  padding: 0 4px;
+  padding: 0 10px;
   font: inherit;
   font-size: 14px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--text);
-  text-align: center;
   white-space: nowrap;
-  background: none;
-  border: 0;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
   cursor: pointer;
 }
+
+.select-btn::after {
+  content: "";
+  width: 0;
+  height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid var(--muted);
+}
+
+.select-btn[aria-expanded="true"] {
+  border-color: #6b6d78;
+}
+
+/* 조 목록: -12 ~ +12를 5×5로 놓아 C(0)이 가운데 오게 한다 */
+.transpose-menu {
+  display: grid;
+  grid-template-columns: repeat(5, auto);
+  gap: 2px;
+}
+
+.transpose-menu .menu-option {
+  justify-content: center;
+  padding: 8px 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.transpose-menu .menu-option[aria-checked="true"] {
+  background: #e8e9ee;
+  color: #15161a;
+  font-weight: 600;
+}
+
+/* 메뉴 바 오른쪽 끝의 턱시도 고양이 (메뉴 버튼) */
+.cat-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 40px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.cat-btn svg {
+  width: 40px;
+  height: 37px;
+}
+
+.cat-fur {
+  fill: #101014;
+  stroke: #8d8f9b;
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+
+.cat-btn[aria-expanded="true"] {
+  background: var(--panel);
+}
+
 
 .zoom {
   display: flex;
@@ -231,26 +291,6 @@ body {
   font-size: 11px;
   color: var(--muted);
   text-align: center;
-  white-space: nowrap;
-}
-
-.volume {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.volume input {
-  width: 88px;
-  accent-color: #e8e9ee;
-}
-
-.toolbar-link {
-  font-size: 12px;
-  color: var(--muted);
   white-space: nowrap;
 }
 
@@ -409,10 +449,6 @@ body {
   font-weight: 700;
 }
 
-.hide-labels .key:not(.c-key) .label {
-  display: none;
-}
-
 /*
  * 터치스크린 기기를 세로로 들고 있으면(index.html에서 .rotated 지정) 앱 전체를 90° 돌려
  * 가로 레이아웃을 그대로 보여준다. 돌린 상태에서는 화면의 위·오른쪽·아래·왼쪽 안전 영역이
@@ -463,14 +499,8 @@ body {
   height: 18px;
 }
 
-.compact .transpose-label {
+.compact .select-btn {
   height: 26px;
-}
-
-.compact .toggle {
-  height: 28px;
-  padding: 0 9px;
-  font-size: 12px;
 }
 
 .compact .zoom-btn,
@@ -492,12 +522,20 @@ body {
 }
 
 /* 앱 폭이 좁을 때 */
-.narrow .volume span,
-.narrow .transpose-caption,
-.narrow .toolbar-link {
+.narrow .transpose-caption {
   display: none;
 }
 
-.narrow .volume input {
-  width: 64px;
+.compact .cat-btn {
+  height: 36px;
+}
+
+.compact .cat-btn svg {
+  width: 36px;
+  height: 33px;
+}
+
+/* 조 목록은 체크 표시 대신 선택된 칸을 밝게 표시한다 */
+.transpose-menu .menu-option::before {
+  display: none;
 }

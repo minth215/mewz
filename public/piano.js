@@ -4,7 +4,6 @@ if ('serviceWorker' in navigator) {
   });
 }
 
-const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const WHITE_SEMITONES = new Set([0, 2, 4, 5, 7, 9, 11]);
 const LOWEST_MIDI = 21; // A0
 const HIGHEST_MIDI = 108; // C8
@@ -13,6 +12,7 @@ const DEFAULT_KEY_PX = 36;
 // 건반 수 +/− 버튼이 오가는 단계 (보이는 흰 건반 수)
 const VISIBLE_STEPS = [10, 14, 17, 21, 24, 28, 31, 35, 42, 52];
 const MAX_VOICES = 32;
+const MASTER_VOLUME = 0.7;
 const STORAGE_KEY = 'dual-piano-settings';
 
 // 컴퓨터 키보드로 연주할 때: 아래 건반은 Z열, 위 건반은 Q열 (물리 키 기준이라 한/영 상태와 무관)
@@ -31,7 +31,7 @@ let visibleWhite = 21;
 function loadSettings() {
   // upperWhite/lowerWhite: 각 줄에서 보이는 첫 흰 건반 (0 = A0), visibleWhite: null이면 화면 폭에 맞춤
   // tone: 음색(TONES의 키), transpose: 조 옮김 반음 수(-12~12)
-  const defaults = { upperWhite: null, lowerWhite: null, visibleWhite: null, labels: true, volume: 0.7, tone: 'grand', transpose: 0 };
+  const defaults = { upperWhite: null, lowerWhite: null, visibleWhite: null, tone: 'grand', transpose: 0 };
   try {
     return { ...defaults, ...JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') };
   } catch {
@@ -88,7 +88,7 @@ function initAudio() {
   const ctx = new Ctx({ latencyHint: 'interactive' });
 
   const master = ctx.createGain();
-  master.gain.value = settings.volume;
+  master.gain.value = MASTER_VOLUME;
 
   const compressor = ctx.createDynamicsCompressor();
   compressor.threshold.value = -18;
@@ -313,11 +313,6 @@ function stopVoice(voice, timeConstant = voice && voice.release) {
   sustainedVoices.delete(voice);
 }
 
-function setVolume(value) {
-  settings.volume = value;
-  if (audio.ctx) audio.master.gain.setTargetAtTime(value, audio.ctx.currentTime, 0.02);
-}
-
 function setSustain(on) {
   sustainOn = on;
   sustainBtn.setAttribute('aria-pressed', String(on));
@@ -388,8 +383,38 @@ const rows = {
   lower: makeRow('lower', 'lowerWhite'),
 };
 
+// 음 이름 표기: 샵 조(G·D·A·E·B·F♯)는 ♯, 플랫 조(F·B♭·E♭·A♭·D♭)는 ♭, C는 조 이름과 같은 표기
+const SHARP_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+const FLAT_NAMES = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
+const SHARP_KEYS = new Set([2, 4, 6, 7, 9, 11]);
+const FLAT_KEYS = new Set([1, 3, 5, 8, 10]);
+
+function pitchClass(n) {
+  return ((n % 12) + 12) % 12;
+}
+
+function keyName(t) {
+  return KEY_NAMES[pitchClass(t)];
+}
+
+function pitchName(midi) {
+  const tonic = pitchClass(settings.transpose);
+  const names = SHARP_KEYS.has(tonic) ? SHARP_NAMES : FLAT_KEYS.has(tonic) ? FLAT_NAMES : KEY_NAMES;
+  return names[pitchClass(midi)];
+}
+
 function noteName(midi) {
-  return NOTE_NAMES[midi % 12] + (Math.floor(midi / 12) - 1);
+  return pitchName(midi) + (Math.floor(midi / 12) - 1);
+}
+
+// 조를 옮기면 흰 건반에 적힌 이름을 실제로 나는 소리에 맞춘다.
+// 원래 C 자리 건반(= 옮긴 조의 으뜸음)은 굵게, 옥타브 번호까지 적어 기준점으로 쓴다.
+function updateKeyLabels() {
+  document.querySelectorAll('.keyboard .key.white[data-midi]').forEach((key) => {
+    const midi = Number(key.dataset.midi);
+    const sounding = midi + settings.transpose;
+    key.querySelector('.label').textContent = midi % 12 === 0 ? noteName(sounding) : pitchName(sounding);
+  });
 }
 
 // 88건반을 container 안에 그린다. 위치와 폭은 흰 건반 52개 기준 백분율이라 크기가 바뀌어도 다시 그릴 필요가 없다.
@@ -409,7 +434,6 @@ function drawKeys(container, keyClass, playable) {
       if (playable) {
         const label = document.createElement('span');
         label.className = 'label';
-        label.textContent = semitone === 0 ? noteName(midi) : NOTE_NAMES[semitone];
         key.appendChild(label);
       }
       whiteIndex++;
@@ -428,15 +452,21 @@ function maxStart() {
   return WHITE_KEY_COUNT - visibleWhite;
 }
 
+// 화면 낭독기에 알려 줄 범위 (조 옮김을 반영한 실제 소리 기준)
+function updateRangeText(row) {
+  if (typeof row.start !== 'number') return;
+  const first = WHITE_MIDIS[row.start] + settings.transpose;
+  const last = WHITE_MIDIS[row.start + visibleWhite - 1] + settings.transpose;
+  row.minimap.setAttribute('aria-valuetext', `${noteName(first)}–${noteName(last)}`);
+}
+
 function applyRow(row) {
   row.strip.style.width = `${(WHITE_KEY_COUNT / visibleWhite) * 100}%`;
   row.strip.style.transform = `translateX(${(-row.start / WHITE_KEY_COUNT) * 100}%)`;
   row.minimapWindow.style.left = `${(row.start / WHITE_KEY_COUNT) * 100}%`;
   row.minimapWindow.style.width = `${(visibleWhite / WHITE_KEY_COUNT) * 100}%`;
 
-  const first = WHITE_MIDIS[row.start];
-  const last = WHITE_MIDIS[row.start + visibleWhite - 1];
-  row.minimap.setAttribute('aria-valuetext', `${noteName(first)}–${noteName(last)}`);
+  updateRangeText(row);
   row.navigator.querySelector('[data-step="-7"]').disabled = row.start <= 0;
   row.navigator.querySelector('[data-step="7"]').disabled = row.start >= maxStart();
 }
@@ -610,39 +640,66 @@ window.addEventListener('keyup', (event) => {
 /* ---------- 툴바 ---------- */
 
 const sustainBtn = document.getElementById('sustain-btn');
-const labelsBtn = document.getElementById('labels-btn');
-const volumeInput = document.getElementById('volume');
-
 sustainBtn.addEventListener('click', () => setSustain(!sustainOn));
 
-function applyLabels() {
-  document.body.classList.toggle('hide-labels', !settings.labels);
-  labelsBtn.setAttribute('aria-pressed', String(settings.labels));
+/* 드롭다운 공통: 버튼을 누르면 열고 닫는다. 하나를 열면 나머지는 닫는다. */
+
+const dropdowns = [];
+
+function makeDropdown(button, menu) {
+  const dropdown = { button, menu, wrapper: button.closest('.dropdown') };
+  button.addEventListener('click', () => {
+    if (menu.hidden) openDropdown(dropdown);
+    else closeDropdown(dropdown);
+  });
+  dropdowns.push(dropdown);
+  return dropdown;
 }
 
-labelsBtn.addEventListener('click', () => {
-  settings.labels = !settings.labels;
-  saveSettings();
-  applyLabels();
+function openDropdown(dropdown) {
+  dropdowns.forEach((other) => other !== dropdown && closeDropdown(other));
+  dropdown.menu.hidden = false;
+  dropdown.button.setAttribute('aria-expanded', 'true');
+}
+
+function closeDropdown(dropdown) {
+  dropdown.menu.hidden = true;
+  dropdown.button.setAttribute('aria-expanded', 'false');
+}
+
+// 메뉴 바깥을 누르면 닫는다 (건반을 누른 경우에도 닫고 소리는 그대로 낸다)
+document.addEventListener('pointerdown', (event) => {
+  dropdowns.forEach((dropdown) => {
+    if (!dropdown.menu.hidden && !dropdown.wrapper.contains(event.target)) closeDropdown(dropdown);
+  });
+}, true);
+
+window.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') dropdowns.forEach(closeDropdown);
 });
 
-/* 톤 메뉴 */
+function addOption(menu, text, onPick) {
+  const option = document.createElement('button');
+  option.type = 'button';
+  option.className = 'menu-option';
+  option.setAttribute('role', 'menuitemradio');
+  option.textContent = text;
+  option.addEventListener('click', () => {
+    onPick();
+    dropdowns.forEach(closeDropdown);
+  });
+  menu.appendChild(option);
+  return option;
+}
+
+/* 톤 */
 
 const toneBtn = document.getElementById('tone-btn');
 const toneMenu = document.getElementById('tone-menu');
+makeDropdown(toneBtn, toneMenu);
 
 Object.entries(TONES).forEach(([id, name]) => {
-  const option = document.createElement('button');
-  option.type = 'button';
-  option.className = 'tone-option';
-  option.setAttribute('role', 'menuitemradio');
-  option.dataset.tone = id;
-  option.textContent = name;
-  option.addEventListener('click', () => {
-    setTone(id);
-    closeToneMenu();
-  });
-  toneMenu.appendChild(option);
+  addOption(toneMenu, name, () => setTone(id)).dataset.tone = id;
 });
 
 function setTone(id) {
@@ -651,56 +708,50 @@ function setTone(id) {
   saveSettings();
   toneBtn.setAttribute('aria-label', `톤: ${TONES[id]}`);
   toneBtn.title = `톤: ${TONES[id]}`;
-  toneMenu.querySelectorAll('.tone-option').forEach((option) => {
+  toneMenu.querySelectorAll('.menu-option').forEach((option) => {
     option.setAttribute('aria-checked', String(option.dataset.tone === id));
   });
 }
 
-function openToneMenu() {
-  toneMenu.hidden = false;
-  toneBtn.setAttribute('aria-expanded', 'true');
-}
-
-function closeToneMenu() {
-  toneMenu.hidden = true;
-  toneBtn.setAttribute('aria-expanded', 'false');
-}
-
-toneBtn.addEventListener('click', () => {
-  if (toneMenu.hidden) openToneMenu();
-  else closeToneMenu();
-});
-
-// 메뉴 바깥을 누르면 닫는다 (건반을 누른 경우에도 닫고 소리는 그대로 낸다)
-document.addEventListener('pointerdown', (event) => {
-  if (!toneMenu.hidden && !event.target.closest('.tone')) closeToneMenu();
-}, true);
-
-window.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') closeToneMenu();
-});
-
 /* 조 옮김 */
 
+const transposeBtn = document.getElementById('transpose-btn');
+const transposeMenu = document.getElementById('transpose-menu');
 const transposeLabel = document.querySelector('.transpose-label');
 const transposeButtons = document.querySelectorAll('[data-transpose]');
+makeDropdown(transposeBtn, transposeMenu);
+
+function keyLabel(t) {
+  return `${keyName(t)}(${t > 0 ? '+' : ''}${t})`;
+}
+
+for (let t = TRANSPOSE_MIN; t <= TRANSPOSE_MAX; t++) {
+  addOption(transposeMenu, keyLabel(t), () => setTranspose(t)).dataset.value = String(t);
+}
 
 function setTranspose(value) {
   settings.transpose = Math.min(Math.max(Math.round(value) || 0, TRANSPOSE_MIN), TRANSPOSE_MAX);
   saveSettings();
   const t = settings.transpose;
-  const name = KEY_NAMES[((t % 12) + 12) % 12];
-  transposeLabel.textContent = `${name}(${t > 0 ? '+' : ''}${t})`;
-  transposeLabel.setAttribute('aria-label', `현재 조 ${name}, ${t}반음. 누르면 C로 되돌림`);
+  transposeLabel.textContent = keyLabel(t);
+  transposeBtn.setAttribute('aria-label', `조 옮김: ${keyName(t)}, ${t}반음`);
+  transposeMenu.querySelectorAll('.menu-option').forEach((option) => {
+    option.setAttribute('aria-checked', String(Number(option.dataset.value) === t));
+  });
   transposeButtons.forEach((btn) => {
     btn.disabled = btn.dataset.transpose === '1' ? t >= TRANSPOSE_MAX : t <= TRANSPOSE_MIN;
   });
+  updateKeyLabels();
+  Object.values(rows).forEach(updateRangeText);
 }
 
 transposeButtons.forEach((btn) => {
   btn.addEventListener('click', () => setTranspose(settings.transpose + Number(btn.dataset.transpose)));
 });
-transposeLabel.addEventListener('click', () => setTranspose(0));
+
+/* 고양이 메뉴 */
+
+makeDropdown(document.getElementById('cat-btn'), document.getElementById('cat-menu'));
 
 /* 보이는 건반 수 */
 
@@ -727,9 +778,6 @@ zoomButtons.forEach((btn) => {
   });
 });
 
-volumeInput.value = String(Math.round(settings.volume * 100));
-volumeInput.addEventListener('input', () => setVolume(Number(volumeInput.value) / 100));
-volumeInput.addEventListener('change', saveSettings);
 
 /* ---------- 앱 상태 ---------- */
 
@@ -743,7 +791,6 @@ window.addEventListener('blur', releaseAll);
 window.addEventListener('resize', handleResize);
 window.addEventListener('orientationchange', handleResize);
 
-applyLabels();
 setTone(settings.tone);
 setTranspose(settings.transpose);
 initRows();
