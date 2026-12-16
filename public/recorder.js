@@ -8,9 +8,11 @@
  * {
  *   id, version: 1, title, createdAt(ms), duration(ms), tone,
  *   notes: [[시작ms, 실제 소리 MIDI, 길이ms, 줄(0 위 / 1 아래), (음색: 녹음 중 바꾼 경우만)], ...],
- *   pedal: [[시각ms, 1 밟음 / 0 뗌], ...]
+ *   pedal: [[시각ms, 1 밟음 / 0 뗌], ...],
+ *   transpose: 녹음할 때의 조 옮김 (악보의 조표를 고를 때 참고),
+ *   metronome: { bpm, meter: '4/4' 등, offset: 마디 첫 박이 들린 시각ms } (메트로놈을 켜고 녹음한 경우만)
  * }
- * piano.js의 전역(startVoice, stopVoice, initAudio, audio, settings, sustainOn, TONES, pianoEvents)을 쓴다.
+ * piano.js의 전역(startVoice, stopVoice, initAudio, audio, settings, rows 등)과 metronome.js, score.js를 쓴다.
  */
 
 // piano.js와 이름이 겹치지 않도록 이 파일의 내용은 함수 안에 둔다
@@ -109,6 +111,8 @@
     active: false,
     startedAt: 0,
     tone: 'grand',
+    transpose: 0,
+    metronome: null,
     notes: [],
     pedal: [],
     open: new Map(), // 누르고 있는 음: sourceId → { t, midi, row, tone }
@@ -126,6 +130,9 @@
     recording.notes = [];
     recording.pedal = sustainOn ? [[0, 1]] : [];
     recording.open.clear();
+    recording.transpose = settings.transpose;
+    recording.metronome = window.metronome.snapshot();
+    window.metronome.setLocked(true);
     recBtn.setAttribute('aria-pressed', 'true');
     recBtn.setAttribute('aria-label', '녹음 멈추고 저장');
     recTime.hidden = false;
@@ -142,6 +149,7 @@
     recording.open.forEach((note, sourceId) => closeNote(sourceId, end));
     recording.active = false;
     clearInterval(recording.timer);
+    window.metronome.setLocked(false);
     recBtn.setAttribute('aria-pressed', 'false');
     recBtn.setAttribute('aria-label', '녹음 시작');
     recTime.hidden = true;
@@ -162,7 +170,9 @@
       tone: recording.tone,
       notes: recording.notes.sort((a, b) => a[0] - b[0]),
       pedal: recording.pedal,
+      transpose: recording.transpose,
     };
+    if (recording.metronome) item.metronome = recording.metronome;
     try {
       await recordStore.put(item);
       requestPersistentStorage();
@@ -210,7 +220,7 @@
   /* ---------- 재생 ---------- */
 
   // 녹음 하나를 '언제 소리를 내고 언제 줄일지' 목록으로 바꾼다.
-  // 건반을 뗄 때 페달을 밟고 있었다면 페달을 뗄 때까지 울린다.
+  // 건반을 뗄 때 페달을 밟고 있었다면 페달을 뗄 때까지 울린다. (건반 불빛은 실제로 누른 동안만)
   function buildSchedule(item) {
     const pedal = item.pedal || [];
     const pedalDownAt = (time) => {
@@ -227,10 +237,10 @@
       }
       return item.duration;
     };
-    return item.notes.map(([start, midi, dur, , tone]) => {
+    return item.notes.map(([start, midi, dur, row, tone]) => {
       let end = start + dur;
       if (pedalDownAt(end)) end = Math.max(end, nextPedalUp(end));
-      return { start, end, midi, tone: tone || item.tone };
+      return { start, end, midi, tone: tone || item.tone, keyEnd: start + Math.max(dur, 90), row: row === 1 ? 'lower' : 'upper' };
     });
   }
 
@@ -239,9 +249,12 @@
   const playerTime = document.getElementById('rec-player-time');
   const progressBar = document.getElementById('rec-progress-bar');
   const listBtn = document.getElementById('list-btn');
+  const chipEl = document.getElementById('play-chip');
+  const chipTime = document.getElementById('play-chip-time');
 
   const player = {
     playing: false,
+    mode: 'keys', // 'keys' 건반에 불을 켜며 / 'sheet' 악보를 보며
     ids: new Set(),
     events: [],
     index: 0,
@@ -250,14 +263,17 @@
     ctx: null,
     total: 0,
     timer: null,
+    raf: 0,
+    timeText: '',
   };
 
   const LOOKAHEAD = 0.2; // 초: 이만큼 앞의 음까지 미리 예약한다
 
-  function playRecordings(items) {
+  function playRecordings(items, mode) {
     stopPlayback();
     if (items.length === 0) return;
     initAudio();
+    player.mode = mode;
     player.events = items.flatMap(buildSchedule).sort((a, b) => a.start - b.start);
     player.total = Math.max(...items.map((item) => item.duration), ...player.events.map((e) => e.end));
     player.ids = new Set(items.map((item) => item.id));
@@ -266,14 +282,20 @@
     player.ctx = audio.ctx;
     player.startAt = audio.ctx.currentTime + 0.12;
     player.playing = true;
+    player.timeText = '';
+    if (mode === 'keys') startKeyLights(player.events);
     playerLabel.textContent = items.length === 1 ? items[0].title : `${items.length}개 함께 재생 중`;
     playerEl.hidden = false;
+    chipEl.hidden = mode !== 'keys';
     listBtn.classList.add('playing');
     tickPlayback();
     player.timer = setInterval(tickPlayback, 25);
+    player.raf = requestAnimationFrame(frame);
     renderPlayingState();
+    renderSheetToggle();
   }
 
+  // 소리 예약
   function tickPlayback() {
     if (!player.playing) return;
     // 오디오가 새로 만들어졌으면(백그라운드 복귀 등) 이어서 재생할 수 없으므로 멈춘다
@@ -296,28 +318,353 @@
       return false;
     });
 
-    const elapsed = Math.min(Math.max((now - player.startAt) * 1000, 0), player.total);
-    playerTime.textContent = `${formatTime(elapsed)} / ${formatTime(player.total)}`;
-    progressBar.style.width = `${player.total ? (elapsed / player.total) * 100 : 100}%`;
-
     if (player.index >= player.events.length && player.pending.length === 0 && now > player.startAt + player.total / 1000 + 0.3) {
       stopPlayback();
     }
+  }
+
+  // 지금 들리는 위치 (ms)
+  function elapsedMs() {
+    const ctx = audio.ctx;
+    if (!ctx) return 0;
+    return (ctx.currentTime - (ctx.outputLatency || 0) - player.startAt) * 1000;
+  }
+
+  // 화면 갱신: 진행 막대, 건반 불빛, 악보 표시
+  function frame() {
+    if (!player.playing) return;
+    const t = elapsedMs();
+    const shown = Math.min(Math.max(t, 0), player.total);
+    const timeText = `${formatTime(shown)} / ${formatTime(player.total)}`;
+    if (timeText !== player.timeText) {
+      player.timeText = timeText;
+      playerTime.textContent = timeText;
+      chipTime.textContent = timeText;
+      sheetTime.textContent = timeText;
+    }
+    const width = `${player.total ? (shown / player.total) * 100 : 100}%`;
+    progressBar.style.width = width;
+    sheetProgress.style.width = width;
+    if (player.mode === 'keys') updateKeyLights(t);
+    else updateSheet(t);
+    player.raf = requestAnimationFrame(frame);
   }
 
   function stopPlayback() {
     if (!player.playing) return;
     player.playing = false;
     clearInterval(player.timer);
+    cancelAnimationFrame(player.raf);
     player.pending.forEach((item) => stopVoice(item.voice, 0.05));
     player.pending = [];
     player.ids.clear();
+    clearKeyLights();
+    clearSheetHighlights();
     playerEl.hidden = true;
+    chipEl.hidden = true;
     listBtn.classList.remove('playing');
     renderPlayingState();
+    renderSheetToggle();
   }
 
   document.getElementById('rec-stop').addEventListener('click', stopPlayback);
+  document.getElementById('play-chip-stop').addEventListener('click', stopPlayback);
+
+  /* ---------- 건반 버전: 재생되는 음의 건반에 불을 켠다 ---------- */
+
+  const keyLights = { events: [], index: 0, active: [] };
+  const keyElements = {};
+
+  function keyElement(rowName, keyMidi) {
+    if (!keyElements[rowName]) {
+      const map = new Map();
+      rows[rowName].strip.querySelectorAll('.key[data-midi]').forEach((el) => map.set(Number(el.dataset.midi), el));
+      keyElements[rowName] = map;
+    }
+    return keyElements[rowName].get(keyMidi);
+  }
+
+  function whiteIndex(keyMidi) {
+    return WHITE_MIDIS.indexOf(WHITE_SEMITONES.has(((keyMidi % 12) + 12) % 12) ? keyMidi : keyMidi - 1);
+  }
+
+  // 지금 조 옮김 상태에서 그 소리가 나는 건반 (건반에 적힌 음이름과 같다)
+  function keyMidiFor(soundingMidi) {
+    return soundingMidi - settings.transpose;
+  }
+
+  function startKeyLights(events) {
+    keyLights.events = events;
+    keyLights.index = 0;
+    keyLights.active = [];
+    // 칠 음들이 보이도록 각 줄의 범위를 옮긴다 (다 들어가지 않으면 첫 음부터)
+    ['upper', 'lower'].forEach((rowName) => {
+      const whites = events.filter((e) => e.row === rowName).map((e) => whiteIndex(keyMidiFor(e.midi))).filter((w) => w >= 0);
+      if (!whites.length) return;
+      const min = Math.min(...whites);
+      const max = Math.max(...whites);
+      const start = max - min + 1 <= visibleWhite ? (min + max + 1 - visibleWhite) / 2 : whites[0] - 2;
+      setRowStart(rows[rowName], start, false);
+    });
+  }
+
+  function ensureKeyVisible(rowName, keyMidi) {
+    const row = rows[rowName];
+    const w = whiteIndex(keyMidi);
+    if (w < 0) return;
+    if (w < row.start || w > row.start + visibleWhite - 1) setRowStart(row, w - visibleWhite / 2, false);
+  }
+
+  function updateKeyLights(t) {
+    const events = keyLights.events;
+    while (keyLights.index < events.length && events[keyLights.index].start <= t) {
+      const event = events[keyLights.index++];
+      if (event.keyEnd <= t) continue;
+      const keyMidi = keyMidiFor(event.midi);
+      const el = keyElement(event.row, keyMidi);
+      if (!el) continue;
+      setKeyActive(el, 1);
+      keyLights.active.push({ el, end: event.keyEnd });
+      ensureKeyVisible(event.row, keyMidi);
+    }
+    keyLights.active = keyLights.active.filter((light) => {
+      if (light.end > t) return true;
+      setKeyActive(light.el, -1);
+      return false;
+    });
+  }
+
+  function clearKeyLights() {
+    keyLights.active.forEach((light) => setKeyActive(light.el, -1));
+    keyLights.active = [];
+    keyLights.events = [];
+  }
+
+  /* ---------- 악보 버전 ---------- */
+
+  const sheetView = document.getElementById('sheet');
+  const sheetTitle = document.getElementById('sheet-title');
+  const sheetInfo = document.getElementById('sheet-info');
+  const sheetTime = document.getElementById('sheet-time');
+  const sheetToggle = document.getElementById('sheet-toggle');
+  const sheetScroll = document.getElementById('sheet-scroll');
+  const sheetProgress = document.getElementById('sheet-progress-bar');
+
+  const sheet = { items: [], blocks: [], followed: null, rendered: false };
+
+  // 악보를 그리는 도구(abcjs, 약 0.5MB)는 처음 악보를 열 때 불러온다
+  let abcjsPromise = null;
+  function loadAbcjs() {
+    if (window.ABCJS) return Promise.resolve();
+    if (!abcjsPromise) {
+      abcjsPromise = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = 'vendor/abcjs-basic-min.js';
+        script.onload = resolve;
+        script.onerror = () => {
+          abcjsPromise = null;
+          script.remove();
+          reject(new Error('abcjs'));
+        };
+        document.head.appendChild(script);
+      });
+    }
+    return abcjsPromise;
+  }
+
+  function tempoText(score) {
+    return score.estimated ? `${score.meter} · 템포 약 ${score.bpm} (추정)` : `${score.meter} · 템포 ${score.bpm}`;
+  }
+
+  function sheetMessage(text) {
+    const p = document.createElement('p');
+    p.className = 'sheet-message';
+    p.textContent = text;
+    sheetScroll.replaceChildren(p);
+  }
+
+  async function openSheet(items) {
+    initAudio(); // 누른 순간에 오디오를 깨워 둔다 (iOS는 손으로 누른 때에만 소리를 켤 수 있다)
+    stopPlayback();
+    sheet.items = items;
+    sheet.rendered = false;
+    sheet.blocks = items.map((item) => ({ item, score: MuseScore.buildScore(item) }));
+    sheetTitle.textContent = items.length === 1 ? items[0].title : `${items.length}개 함께 재생`;
+    sheetInfo.textContent = items.length === 1 ? tempoText(sheet.blocks[0].score) : '';
+    sheetTime.textContent = '';
+    sheetProgress.style.width = '0%';
+    if (location.hash !== '#sheet') history.pushState(null, '', '#sheet');
+    showSheet();
+    sheetMessage('악보를 그리는 중…');
+    try {
+      await loadAbcjs();
+    } catch {
+      sheetMessage('악보를 그리는 도구를 불러오지 못했어요. 인터넷에 연결된 상태에서 한 번 열어 주세요.');
+      return;
+    }
+    if (sheet.items !== items || sheetView.hidden) return; // 그 사이에 나갔으면 그만
+    renderSheet();
+    sheetScroll.scrollTop = 0;
+    playRecordings(items, 'sheet');
+  }
+
+  function measuresPerLine(width) {
+    if (width < 560) return 2;
+    if (width < 900) return 3;
+    return 4;
+  }
+
+  function renderSheet() {
+    const width = sheetScroll.clientWidth;
+    sheetScroll.replaceChildren();
+    sheet.followed = null;
+    sheet.blocks.forEach((block) => {
+      const wrapper = document.createElement('div');
+      wrapper.className = 'sheet-block';
+      if (sheet.blocks.length > 1) {
+        const heading = document.createElement('h2');
+        heading.textContent = block.item.title;
+        const info = document.createElement('span');
+        info.className = 'sheet-info';
+        info.textContent = tempoText(block.score);
+        heading.append(' ', info);
+        wrapper.append(heading);
+      }
+      const target = document.createElement('div');
+      target.className = 'sheet-score';
+      wrapper.append(target);
+      sheetScroll.append(wrapper);
+
+      const visual = ABCJS.renderAbc(target, block.score.abc, {
+        add_classes: true,
+        responsive: 'resize',
+        foregroundColor: '#e8e9ee',
+        staffwidth: Math.max(width - 40, 280),
+        wrap: { minSpacing: 1.8, maxSpacing: 2.7, preferredMeasuresPerLine: measuresPerLine(width) },
+        paddingtop: 6,
+        paddingbottom: 6,
+        paddingleft: 0,
+        paddingright: 0,
+      })[0];
+
+      // 악보 표기의 위치(글자 범위) → 그려진 음표
+      const drawn = [];
+      (visual.lines || []).forEach((line) => {
+        (line.staff || []).forEach((staff) => {
+          (staff.voices || []).forEach((voice) => {
+            voice.forEach((el) => {
+              if (el.el_type === 'note' && el.abselem && el.abselem.elemset) {
+                drawn.push({ start: el.startChar, end: el.endChar, els: el.abselem.elemset });
+              }
+            });
+          });
+        });
+      });
+      const elementsAt = (char) => {
+        const hit = drawn.find((d) => d.start <= char && char < d.end);
+        return hit ? hit.els : [];
+      };
+      block.target = target;
+      block.voices = [0, 1].map((v) =>
+        block.score.tokens.filter((t) => t.voice === v).map((t) => ({ ...t, els: elementsAt(t.char) }))
+      );
+      block.lastEnd = Math.max(0, ...block.score.tokens.map((t) => t.endMs));
+      block.pointers = [-1, -1];
+      block.lit = [null, null];
+    });
+    sheet.rendered = true;
+  }
+
+  function updateSheet(t) {
+    if (!sheet.rendered) return;
+    sheet.blocks.forEach((block) => {
+      block.voices.forEach((tokens, v) => {
+        let p = block.pointers[v];
+        while (p + 1 < tokens.length && tokens[p + 1].startMs <= t) p++;
+        block.pointers[v] = p;
+        const current = p >= 0 && t < tokens[p].endMs ? tokens[p] : null;
+        if (current === block.lit[v]) return;
+        if (block.lit[v]) block.lit[v].els.forEach((el) => el.classList.remove('sheet-now'));
+        if (current) current.els.forEach((el) => el.classList.add('sheet-now'));
+        block.lit[v] = current;
+      });
+    });
+    // 아직 끝나지 않은 첫 악보의 지금 음이 보이도록 따라 내려간다
+    const block = sheet.blocks.find((b) => b.lastEnd > t);
+    const token = block && (block.lit[0] || block.lit[1]);
+    if (token && token !== sheet.followed) {
+      sheet.followed = token;
+      scrollToToken(block, token);
+    }
+  }
+
+  function scrollToToken(block, token) {
+    const el = token.els[0];
+    const svg = block.target.querySelector('svg');
+    if (!el || !svg || !el.getBBox) return;
+    const viewBox = svg.viewBox && svg.viewBox.baseVal;
+    const scale = viewBox && viewBox.width ? block.target.clientWidth / viewBox.width : 1;
+    const y = block.target.offsetTop + (el.getBBox().y - (viewBox ? viewBox.y : 0)) * scale;
+    const top = sheetScroll.scrollTop;
+    const height = sheetScroll.clientHeight;
+    if (y < top + 16 || y > top + height - 150) {
+      sheetScroll.scrollTo({ top: Math.max(y - 56, 0), behavior: 'smooth' });
+    }
+  }
+
+  function clearSheetHighlights() {
+    sheet.blocks.forEach((block) => {
+      if (!block.lit) return;
+      block.lit.forEach((token) => token && token.els.forEach((el) => el.classList.remove('sheet-now')));
+      block.lit = [null, null];
+      block.pointers = [-1, -1];
+    });
+    sheet.followed = null;
+  }
+
+  function renderSheetToggle() {
+    const playing = player.playing && player.mode === 'sheet';
+    sheetToggle.textContent = playing ? '정지' : '다시 재생';
+    sheetToggle.disabled = !sheet.rendered;
+  }
+
+  sheetToggle.addEventListener('click', () => {
+    if (player.playing && player.mode === 'sheet') {
+      stopPlayback();
+    } else if (sheet.rendered) {
+      initAudio();
+      sheetScroll.scrollTo({ top: 0 });
+      playRecordings(sheet.items, 'sheet');
+    }
+  });
+
+  function showSheet() {
+    appRoot.classList.add('recordings-open');
+    recordingsView.hidden = true;
+    sheetView.hidden = false;
+  }
+
+  function hideSheet() {
+    if (sheetView.hidden) return;
+    sheetView.hidden = true;
+    if (player.mode === 'sheet') stopPlayback();
+  }
+
+  document.getElementById('sheet-back').addEventListener('click', () => {
+    if (location.hash === '#sheet') history.back();
+    else route();
+  });
+
+  // 화면 크기가 바뀌면(기기를 돌리는 등) 악보를 다시 그린다
+  let resizeTimer = null;
+  window.addEventListener('resize', () => {
+    if (sheetView.hidden || !sheet.rendered) return;
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      clearSheetHighlights();
+      renderSheet();
+    }, 250);
+  });
 
   /* ---------- 녹음 목록 화면 ---------- */
 
@@ -336,9 +683,11 @@
 
   function showRecordings() {
     if (recording.active) stopRecording();
+    window.metronome.stop();
     dropdowns.forEach(closeDropdown);
     releaseAll();
     appRoot.classList.add('recordings-open');
+    sheetView.hidden = true;
     recordingsView.hidden = false;
     renderList();
   }
@@ -348,7 +697,7 @@
     recordingsView.hidden = true;
   }
 
-  // 주소에 #recordings를 붙여 두어 뒤로 가기(스와이프)로도 건반 화면으로 돌아갈 수 있게 한다
+  // 주소에 #recordings, #sheet를 붙여 두어 뒤로 가기(스와이프)로도 앞 화면으로 돌아갈 수 있게 한다
   function openRecordings() {
     if (location.hash !== '#recordings') history.pushState(null, '', '#recordings');
     showRecordings();
@@ -359,10 +708,46 @@
     else hideRecordings();
   }
 
-  window.addEventListener('popstate', () => {
-    if (location.hash === '#recordings') showRecordings();
-    else hideRecordings();
-  });
+  function route() {
+    const hash = location.hash;
+    if (hash === '#sheet' && sheet.rendered) {
+      showSheet();
+    } else if (hash === '#sheet' || hash === '#recordings') {
+      if (hash === '#sheet') history.replaceState(null, '', '#recordings');
+      hideSheet();
+      showRecordings();
+    } else {
+      hideSheet();
+      hideRecordings();
+    }
+  }
+
+  window.addEventListener('popstate', route);
+
+  // 재생 방식: 악보 / 건반
+  const viewModeButtons = [...document.querySelectorAll('#rec-view-mode [data-mode]')];
+  let viewMode = settings.recView === 'keys' ? 'keys' : 'sheet';
+
+  function setViewMode(mode) {
+    viewMode = mode;
+    settings.recView = mode;
+    saveSettings();
+    viewModeButtons.forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mode === mode)));
+  }
+
+  viewModeButtons.forEach((b) => b.addEventListener('click', () => setViewMode(b.dataset.mode)));
+  setViewMode(viewMode);
+
+  function playItems(list) {
+    if (list.length === 0) return;
+    if (viewMode === 'sheet') {
+      openSheet(list);
+    } else {
+      initAudio();
+      closeRecordings();
+      playRecordings(list, 'keys');
+    }
+  }
 
   listBtn.addEventListener('click', openRecordings);
   document.getElementById('rec-back').addEventListener('click', closeRecordings);
@@ -435,12 +820,15 @@
     });
     const meta = document.createElement('span');
     meta.className = 'rec-meta';
-    meta.textContent = `${formatTime(item.duration)} · ${item.notes.length}음 · ${TONES[item.tone] || ''} · ${formatDate(item.createdAt)}`;
+    const parts = [formatTime(item.duration), `${item.notes.length}음`, TONES[item.tone] || ''];
+    if (item.metronome) parts.push(`메트로놈 ${item.metronome.bpm} ${item.metronome.meter}`);
+    parts.push(formatDate(item.createdAt));
+    meta.textContent = parts.join(' · ');
     info.append(title, meta);
 
     const play = iconButton('재생', '<path d="M8 5.5v13l10.5-6.5Z" fill="currentColor" />', () => {
       if (player.playing && player.ids.size === 1 && player.ids.has(item.id)) stopPlayback();
-      else playRecordings([item]);
+      else playItems([item]);
     });
     play.classList.add('rec-play');
 
@@ -547,7 +935,7 @@
     updateSelection();
   });
 
-  playSelectedBtn.addEventListener('click', () => playRecordings(selectedItems()));
+  playSelectedBtn.addEventListener('click', () => playItems(selectedItems()));
   exportSelectedBtn.addEventListener('click', () => exportRecordings(selectedItems()));
   deleteSelectedBtn.addEventListener('click', () =>
     confirmThen(deleteSelectedBtn, async () => {
@@ -618,7 +1006,7 @@
   }
 
   function normalizeRecording(item) {
-    return {
+    const result = {
       id: typeof item.id === 'string' ? item.id : newId(),
       version: RECORDING_VERSION,
       title: typeof item.title === 'string' && item.title.trim() ? item.title.trim().slice(0, 100) : '가져온 녹음',
@@ -634,6 +1022,12 @@
         ? item.pedal.filter((p) => Array.isArray(p) && Number.isFinite(p[0])).map((p) => [Math.round(p[0]), p[1] ? 1 : 0])
         : [],
     };
+    if (Number.isInteger(item.transpose) && Math.abs(item.transpose) <= 12) result.transpose = item.transpose;
+    const m = item.metronome;
+    if (m && MuseScore.METERS[m.meter] && Number.isFinite(m.bpm) && m.bpm >= 20 && m.bpm <= 300 && Number.isFinite(m.offset)) {
+      result.metronome = { bpm: Math.round(m.bpm), meter: m.meter, offset: Math.round(m.offset) };
+    }
+    return result;
   }
 
   const importInput = document.getElementById('rec-import-file');
@@ -689,5 +1083,5 @@
 
   /* ---------- 시작 ---------- */
 
-  if (location.hash === '#recordings') showRecordings();
+  if (location.hash === '#recordings' || location.hash === '#sheet') route();
 })();

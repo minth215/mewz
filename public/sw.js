@@ -1,11 +1,14 @@
-const CACHE_NAME = 'muse-v15';
+const CACHE_NAME = 'muse-v16';
 // sw.js 기준 상대 경로. GitHub Pages 프로젝트 사이트(하위 경로)에서도 동작하도록 절대 경로를 쓰지 않는다.
 const SHELL_FILES = [
   './',
   './index.html',
   './piano.css',
   './piano.js',
+  './metronome.js',
+  './score.js',
   './recorder.js',
+  './vendor/abcjs-basic-min.js',
   './manifest.json',
   './fonts/paperlogy.css',
   './fonts/Paperlogy-4Regular.woff2',

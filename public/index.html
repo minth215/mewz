@@ -109,7 +109,44 @@
       </div>
 
       <div class="toolbar-side right">
+        <div class="play-chip" id="play-chip" hidden>
+          <span class="play-chip-time" id="play-chip-time">0:00 / 0:00</span>
+          <button type="button" class="play-chip-stop" id="play-chip-stop" aria-label="녹음 재생 멈추기" title="재생 멈추기">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" /></svg>
+          </button>
+        </div>
         <span class="rec-time" id="rec-time" aria-live="off" hidden>0:00</span>
+        <div class="dropdown">
+          <button type="button" id="metro-btn" class="icon-btn metro-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="metro-menu" aria-label="메트로놈" title="메트로놈">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9.2 3.5h5.6l3.9 17H5.3Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" />
+              <path d="M7.4 16h9.2" fill="none" stroke="currentColor" stroke-width="1.9" />
+              <path class="metro-arm" d="M12 16 16.6 6.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+            </svg>
+          </button>
+          <div class="dropdown-menu align-right metro-menu" id="metro-menu" role="dialog" aria-label="메트로놈 설정" hidden>
+            <button type="button" class="metro-switch" id="metro-switch" role="switch" aria-checked="false">
+              <span>메트로놈</span><span class="switch" aria-hidden="true"></span>
+            </button>
+            <div class="metro-row">
+              <span class="metro-caption">템포</span>
+              <button type="button" class="nav-step" data-bpm-step="-1" aria-label="느리게"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12" /></svg></button>
+              <span class="metro-bpm"><b id="metro-bpm">90</b> BPM</span>
+              <button type="button" class="nav-step" data-bpm-step="1" aria-label="빠르게"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12" /></svg></button>
+            </div>
+            <input type="range" class="metro-range" id="metro-range" min="40" max="208" step="1" value="90" aria-label="템포 (BPM)" />
+            <div class="metro-row">
+              <span class="metro-caption">박자</span>
+              <div class="segmented" id="metro-meter" role="radiogroup" aria-label="박자">
+                <button type="button" role="radio" data-meter="2/4" aria-checked="false">2/4</button>
+                <button type="button" role="radio" data-meter="3/4" aria-checked="false">3/4</button>
+                <button type="button" role="radio" data-meter="4/4" aria-checked="true">4/4</button>
+                <button type="button" role="radio" data-meter="6/8" aria-checked="false">6/8</button>
+              </div>
+            </div>
+            <p class="metro-note">켠 채로 녹음하면 이 템포와 박자로 악보를 그려요. 녹음하는 동안에는 바꿀 수 없어요.</p>
+          </div>
+        </div>
         <button type="button" id="rec-btn" class="icon-btn rec-btn" aria-pressed="false" aria-label="녹음 시작" title="녹음">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <circle class="rec-dot" cx="12" cy="12" r="6.5" />
@@ -192,6 +229,10 @@
         </button>
         <h1>녹음 목록</h1>
         <span class="rec-storage" id="rec-storage"></span>
+        <div class="segmented view-mode" id="rec-view-mode" role="radiogroup" aria-label="재생 방식">
+          <button type="button" role="radio" data-mode="sheet" aria-checked="true">악보</button>
+          <button type="button" role="radio" data-mode="keys" aria-checked="false">건반</button>
+        </div>
         <button type="button" class="text-btn" id="rec-import">가져오기</button>
         <input type="file" id="rec-import-file" accept=".json,application/json" hidden />
       </header>
@@ -218,10 +259,28 @@
       <p class="rec-empty" id="rec-empty" hidden>아직 녹음이 없어요. 메뉴 바의 ● 버튼을 눌러 녹음해 보세요.</p>
     </section>
 
+    <section class="sheet-view" id="sheet" aria-label="악보" hidden>
+      <header class="rec-header">
+        <button type="button" class="icon-btn" id="sheet-back" aria-label="녹음 목록으로" title="녹음 목록">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6 8.5 12l6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        </button>
+        <div class="sheet-heading">
+          <h1 id="sheet-title">악보</h1>
+          <span class="sheet-info" id="sheet-info"></span>
+        </div>
+        <span class="rec-player-time" id="sheet-time">0:00 / 0:00</span>
+        <button type="button" class="primary-btn" id="sheet-toggle">정지</button>
+      </header>
+      <div class="rec-progress sheet-progress"><div class="rec-progress-bar" id="sheet-progress-bar"></div></div>
+      <div class="sheet-scroll" id="sheet-scroll"></div>
+    </section>
+
     <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
   </div>
 
   <script src="piano.js"></script>
+  <script src="metronome.js"></script>
+  <script src="score.js"></script>
   <script src="recorder.js"></script>
 </body>
 </html>

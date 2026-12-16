@@ -927,3 +927,296 @@ textarea {
   -webkit-user-select: text;
   user-select: text;
 }
+
+/* ---------- 메트로놈 ---------- */
+
+.metro-btn.on {
+  color: #cfee2b;
+  border-color: #cfee2b;
+}
+
+.metro-btn.on[aria-expanded="true"] {
+  color: #15161a;
+  background: #cfee2b;
+}
+
+.metro-btn.beat {
+  box-shadow: 0 0 0 3px rgba(207, 238, 43, 0.35);
+}
+
+.metro-btn.downbeat {
+  color: #15161a;
+  background: #cfee2b;
+  box-shadow: 0 0 0 4px rgba(207, 238, 43, 0.45);
+}
+
+.metro-menu {
+  width: 264px;
+  padding: 8px 12px 10px;
+}
+
+.metro-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 6px 0 10px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--panel-border);
+  cursor: pointer;
+}
+
+.switch {
+  position: relative;
+  width: 40px;
+  height: 24px;
+  background: #3a3c45;
+  border-radius: 12px;
+  transition: background 0.15s;
+}
+
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  background: #ffffff;
+  border-radius: 50%;
+  transition: transform 0.15s;
+}
+
+.metro-switch[aria-checked="true"] .switch {
+  background: #cfee2b;
+}
+
+.metro-switch[aria-checked="true"] .switch::after {
+  background: #15161a;
+  transform: translateX(16px);
+}
+
+.metro-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.metro-caption {
+  flex: 1 1 auto;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.metro-row .nav-step {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+}
+
+.metro-bpm {
+  min-width: 74px;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.metro-bpm b {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.metro-range {
+  width: 100%;
+  margin: 10px 0 2px;
+  accent-color: #cfee2b;
+}
+
+.segmented {
+  display: inline-flex;
+  padding: 2px;
+  background: #121317;
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+}
+
+.segmented button {
+  min-width: 40px;
+  height: 28px;
+  padding: 0 9px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.segmented button[aria-checked="true"] {
+  color: #15161a;
+  background: #e8e9ee;
+}
+
+.segmented button:disabled,
+.metro-menu.locked .metro-range,
+.metro-menu.locked .nav-step {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.metro-note {
+  margin: 10px 0 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--muted);
+  white-space: normal;
+}
+
+/* ---------- 건반으로 재생할 때 메뉴 바의 재생 표시 ---------- */
+
+.play-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 3px 0 12px;
+  background: rgba(207, 238, 43, 0.12);
+  border: 1px solid rgba(207, 238, 43, 0.5);
+  border-radius: 16px;
+}
+
+.play-chip[hidden] {
+  display: none;
+}
+
+.play-chip-time {
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #cfee2b;
+  white-space: nowrap;
+}
+
+.play-chip-stop {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: #15161a;
+  background: #cfee2b;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.play-chip-stop svg {
+  width: 15px;
+  height: 15px;
+}
+
+.compact .play-chip {
+  height: 28px;
+}
+
+/* 녹음 목록의 재생 방식 고르기 */
+.view-mode button {
+  min-width: 44px;
+}
+
+/* ---------- 악보 화면 ---------- */
+
+.sheet-view {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 12px 8px;
+}
+
+.sheet-view[hidden] {
+  display: none;
+}
+
+.sheet-heading {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.sheet-heading h1 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sheet-info {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.sheet-progress {
+  flex: 0 0 auto;
+}
+
+.sheet-scroll {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y;
+}
+
+.sheet-block + .sheet-block {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--panel-border);
+}
+
+.sheet-block h2 {
+  margin: 4px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.sheet-score svg {
+  display: block;
+}
+
+/* 지금 들리는 음 */
+.sheet-score .sheet-now,
+.sheet-score .sheet-now path {
+  fill: #cfee2b;
+  stroke: #cfee2b;
+}
+
+.sheet-message {
+  margin: 32px 0;
+  font-size: 14px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.narrow .sheet-info {
+  display: none;
+}
+
+.narrow .sheet-block h2 .sheet-info {
+  display: inline;
+}
