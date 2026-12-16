@@ -55,12 +55,13 @@ body {
   padding: 0 10px;
 }
 
+/* 양옆 영역은 같은 폭으로 나눠 미니맵을 가운데 두되, 내용보다 좁아지지는 않게 해서 미니맵과 겹치지 않게 한다 */
 .toolbar-side {
   flex: 1 1 0;
   display: flex;
   align-items: center;
   gap: 8px;
-  min-width: 0;
+  min-width: max-content;
 }
 
 .toolbar-side.right {
@@ -243,14 +244,6 @@ body {
   background: #000;
 }
 
-.row[data-row="upper"] .keyboard {
-  border-top: 3px solid var(--upper);
-}
-
-.row[data-row="lower"] .keyboard {
-  border-top: 3px solid var(--lower);
-}
-
 /* 88건반 전체를 한 줄로 그려 두고, 보이는 범위만큼 옆으로 옮긴다 */
 .strip {
   position: absolute;
@@ -340,6 +333,15 @@ body {
     env(safe-area-inset-bottom)
     env(safe-area-inset-left)
     env(safe-area-inset-top);
+}
+
+/* 가로일 때 노치가 없는 쪽은 iOS가 준 여백을 쓰지 않는다 (index.html에서 지정) */
+.cutout-left .app {
+  padding-right: 0;
+}
+
+.cutout-right .app {
+  padding-left: 0;
 }
 
 /* 앱 높이가 낮을 때 (휴대폰) */
