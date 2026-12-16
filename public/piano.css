@@ -134,6 +134,10 @@ body {
   right: 0;
 }
 
+#cat-menu {
+  width: 250px;
+}
+
 .menu-option {
   display: flex;
   align-items: center;
@@ -152,7 +156,7 @@ body {
   cursor: pointer;
 }
 
-.menu-option[role="menuitemradio"]::before {
+.menu-option::before {
   content: "";
   flex: 0 0 14px;
   text-align: center;
@@ -160,6 +164,18 @@ body {
 
 .menu-option[aria-checked="true"]::before {
   content: "✓";
+}
+
+.menu-option[hidden] {
+  display: none;
+}
+
+.menu-text small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: normal;
 }
 
 .menu-option:hover,

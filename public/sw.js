@@ -1,4 +1,4 @@
-const CACHE_NAME = 'muse-v10';
+const CACHE_NAME = 'muse-v11';
 // sw.js 기준 상대 경로. GitHub Pages 프로젝트 사이트(하위 경로)에서도 동작하도록 절대 경로를 쓰지 않는다.
 const SHELL_FILES = [
   './',

@@ -31,7 +31,8 @@ let visibleWhite = 21;
 function loadSettings() {
   // upperWhite/lowerWhite: 각 줄에서 보이는 첫 흰 건반 (0 = A0), visibleWhite: null이면 화면 폭에 맞춤
   // tone: 음색(TONES의 키), transpose: 조 옮김 반음 수(-12~12)
-  const defaults = { upperWhite: null, lowerWhite: null, visibleWhite: null, tone: 'grand', transpose: 0 };
+  // sustain: 서스테인 페달, mixAudio: 다른 앱 음악을 멈추지 않고 함께 소리 내기
+  const defaults = { upperWhite: null, lowerWhite: null, visibleWhite: null, tone: 'grand', transpose: 0, sustain: false, mixAudio: true };
   try {
     return { ...defaults, ...JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') };
   } catch {
@@ -126,20 +127,54 @@ function makeWave(ctx, harmonics) {
 const voices = new Set();
 const sustainedVoices = new Set();
 
+// iOS 오디오 세션 종류
+// ambient: 다른 앱(유튜브 뮤직 등)의 음악을 멈추지 않고 섞어서 낸다. 대신 무음 모드(벨소리 스위치)면 소리가 나지 않는다.
+// playback: 무음 모드에서도 소리가 나지만, 소리를 내는 순간 다른 앱의 음악을 멈춘다.
+function applyAudioSession() {
+  if (!navigator.audioSession) return;
+  try {
+    navigator.audioSession.type = settings.mixAudio ? 'ambient' : 'playback';
+  } catch {
+    // 지원하지 않으면 무시
+  }
+}
+
+// 오디오 컨텍스트를 버린다. 다음에 건반을 누를 때 새로 만든다.
+// iOS는 앱이 백그라운드에 갔다 오거나 다른 앱이 소리를 가져가면 컨텍스트가 멈춘 채(interrupted) 돌아오지 않거나,
+// 'running'이라고 하면서도 소리가 나지 않는 경우가 있어 아예 새로 만드는 편이 확실하다.
+function discardAudio() {
+  if (!audio.ctx) return;
+  voices.forEach((voice) => {
+    voice.stopped = true;
+  });
+  voices.clear();
+  sustainedVoices.clear();
+  const old = audio.ctx;
+  audio.ctx = null;
+  audio.master = null;
+  try {
+    old.close().catch(() => {});
+  } catch {
+    // 이미 닫혔으면 무시
+  }
+}
+
+function resumeAudio(ctx) {
+  const result = ctx.resume();
+  if (result && result.catch) result.catch(() => {});
+}
+
 function initAudio() {
   if (audio.ctx) {
-    if (audio.ctx.state !== 'running') audio.ctx.resume();
-    return;
-  }
-
-  // iOS에서 무음 스위치가 켜져 있어도 소리가 나도록 한다 (Safari 16.4+)
-  if (navigator.audioSession) {
-    try {
-      navigator.audioSession.type = 'playback';
-    } catch {
-      // 지원하지 않으면 무시
+    if (audio.ctx.state === 'interrupted' || audio.ctx.state === 'closed') {
+      discardAudio();
+    } else {
+      if (audio.ctx.state !== 'running') resumeAudio(audio.ctx);
+      return;
     }
   }
+
+  applyAudioSession();
 
   const Ctx = window.AudioContext || window.webkitAudioContext;
   const ctx = new Ctx({ latencyHint: 'interactive' });
@@ -164,7 +199,7 @@ function initAudio() {
   audio.ctx = ctx;
   audio.master = master;
 
-  if (ctx.state !== 'running') ctx.resume();
+  if (ctx.state !== 'running') resumeAudio(ctx);
 }
 
 function startVoice(keyMidi) {
@@ -422,6 +457,8 @@ function stopVoice(voice, timeConstant = voice && voice.release) {
 
 function setSustain(on) {
   sustainOn = on;
+  settings.sustain = on;
+  saveSettings();
   sustainBtn.setAttribute('aria-pressed', String(on));
   if (!on) {
     [...sustainedVoices].forEach((voice) => stopVoice(voice));
@@ -860,6 +897,28 @@ transposeButtons.forEach((btn) => {
 
 makeDropdown(document.getElementById('cat-btn'), document.getElementById('cat-menu'));
 
+// 다른 앱 음악과 함께 치기 (오디오 세션을 바꿀 수 있는 iOS Safari에서만 보인다)
+const mixBtn = document.getElementById('mix-btn');
+
+function applyMixSetting() {
+  mixBtn.setAttribute('aria-checked', String(settings.mixAudio));
+}
+
+if (navigator.audioSession) {
+  mixBtn.hidden = false;
+  applyMixSetting();
+  applyAudioSession();
+  mixBtn.addEventListener('click', () => {
+    settings.mixAudio = !settings.mixAudio;
+    saveSettings();
+    applyMixSetting();
+    // 세션 종류는 새 오디오 컨텍스트부터 확실히 적용되므로 지금 것을 버린다
+    releaseAll();
+    discardAudio();
+    applyAudioSession();
+  });
+}
+
 /* 보이는 건반 수 */
 
 const zoomLabel = document.querySelector('.zoom-label');
@@ -888,17 +947,23 @@ zoomButtons.forEach((btn) => {
 
 /* ---------- 앱 상태 ---------- */
 
+// 백그라운드로 가면 소리를 모두 끄고 오디오를 버린다 (다시 돌아와 건반을 누르면 새로 만든다).
+// 서스테인 페달 상태는 그대로 둔다.
+function suspendForBackground() {
+  releaseAll();
+  discardAudio();
+}
+
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) {
-    releaseAll();
-    setSustain(false);
-  }
+  if (document.hidden) suspendForBackground();
 });
+window.addEventListener('pagehide', suspendForBackground);
 window.addEventListener('blur', releaseAll);
 window.addEventListener('resize', handleResize);
 window.addEventListener('orientationchange', handleResize);
 
 setTone(settings.tone);
 setTranspose(settings.transpose);
+setSustain(settings.sustain === true);
 initRows();
 loadPianoSamples();
