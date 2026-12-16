@@ -247,10 +247,9 @@ body {
 
 .cat-btn {
   display: block;
-  width: 54px;
-  height: 44px;
+  width: 73px;
+  height: 38px;
   padding: 0;
-  overflow: hidden;
   background: none;
   border: 0;
   cursor: pointer;
@@ -260,40 +259,6 @@ body {
   display: block;
   width: 100%;
   height: 100%;
-  overflow: visible;
-  transition: transform 0.15s ease-out;
-}
-
-.cat-btn[aria-expanded="true"] svg {
-  transform: translateY(-3px);
-}
-
-
-.zoom {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.zoom-btn {
-  width: 30px;
-  height: 30px;
-  font-size: 17px;
-  line-height: 1;
-}
-
-.zoom-btn:disabled,
-.nav-step:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-
-.zoom-label {
-  min-width: 52px;
-  font-size: 11px;
-  color: var(--muted);
-  text-align: center;
-  white-space: nowrap;
 }
 
 /* ---------- 범위 미니맵 ---------- */
@@ -529,8 +494,8 @@ body {
 }
 
 .compact .cat-btn {
-  width: 48px;
-  height: 39px;
+  width: 61px;
+  height: 32px;
 }
 
 /* 조 목록은 체크 표시 대신 선택된 칸을 밝게 표시한다 */
