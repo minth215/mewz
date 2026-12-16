@@ -170,14 +170,6 @@ body {
   display: none;
 }
 
-.menu-text small {
-  display: block;
-  margin-top: 2px;
-  font-size: 11px;
-  color: var(--muted);
-  white-space: normal;
-}
-
 .menu-option:hover,
 .menu-option:focus-visible {
   background: rgba(255, 255, 255, 0.08);

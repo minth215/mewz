@@ -31,8 +31,8 @@ let visibleWhite = 21;
 function loadSettings() {
   // upperWhite/lowerWhite: 각 줄에서 보이는 첫 흰 건반 (0 = A0), visibleWhite: null이면 화면 폭에 맞춤
   // tone: 음색(TONES의 키), transpose: 조 옮김 반음 수(-12~12)
-  // sustain: 서스테인 페달, mixAudio: 다른 앱 음악을 멈추지 않고 함께 소리 내기
-  const defaults = { upperWhite: null, lowerWhite: null, visibleWhite: null, tone: 'grand', transpose: 0, sustain: false, mixAudio: true };
+  // sustain: 서스테인 페달
+  const defaults = { upperWhite: null, lowerWhite: null, visibleWhite: null, tone: 'grand', transpose: 0, sustain: false };
   try {
     return { ...defaults, ...JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') };
   } catch {
@@ -127,14 +127,12 @@ function makeWave(ctx, harmonics) {
 const voices = new Set();
 const sustainedVoices = new Set();
 
-// iOS 오디오 세션 종류
-// ambient: 다른 앱(유튜브 뮤직 등)의 음악을 멈추지 않고 섞어서 낸다. 대신 무음 모드(벨소리 스위치)면 소리가 나지 않는다.
-// playback: 무음 모드에서도 소리가 나지만, 소리를 내는 순간 다른 앱의 음악을 멈춘다.
+// iOS 오디오 세션은 항상 ambient: 다른 앱(유튜브 뮤직 등)의 음악을 멈추지 않고 섞어서 낸다.
+// (대신 무음 모드면 피아노 소리가 나지 않는다. playback으로 하면 무음 모드에서도 나지만 다른 앱 음악을 멈춘다.)
 function applyAudioSession() {
   if (!navigator.audioSession) return;
-  const type = settings.mixAudio ? 'ambient' : 'playback';
   try {
-    if (navigator.audioSession.type !== type) navigator.audioSession.type = type;
+    if (navigator.audioSession.type !== 'ambient') navigator.audioSession.type = 'ambient';
   } catch {
     // 지원하지 않으면 무시
   }
@@ -899,40 +897,6 @@ transposeButtons.forEach((btn) => {
 /* 고양이 메뉴 */
 
 makeDropdown(document.getElementById('cat-btn'), document.getElementById('cat-menu'));
-
-// 다른 앱 음악과 함께 치기 (오디오 세션을 바꿀 수 있는 iOS Safari에서만 보인다)
-const mixBtn = document.getElementById('mix-btn');
-
-const mixStatus = mixBtn.querySelector('.mix-status');
-
-function applyMixSetting() {
-  mixBtn.setAttribute('aria-checked', String(settings.mixAudio));
-  updateMixStatus();
-}
-
-// 실제로 적용된 오디오 세션 상태 (문제가 생겼을 때 확인용)
-function updateMixStatus() {
-  if (!navigator.audioSession) return;
-  const session = navigator.audioSession;
-  const ctxState = audio.ctx ? audio.ctx.state : '없음';
-  mixStatus.textContent = `현재 세션: ${session.type} · ${session.state || '?'} · 오디오: ${ctxState}`;
-}
-
-if (navigator.audioSession) {
-  mixBtn.hidden = false;
-  applyMixSetting();
-  document.getElementById('cat-btn').addEventListener('click', updateMixStatus);
-  applyAudioSession();
-  mixBtn.addEventListener('click', () => {
-    settings.mixAudio = !settings.mixAudio;
-    saveSettings();
-    applyMixSetting();
-    // 세션 종류는 새 오디오 컨텍스트부터 확실히 적용되므로 지금 것을 버린다
-    releaseAll();
-    discardAudio();
-    applyAudioSession();
-  });
-}
 
 /* 보이는 건반 수 */
 
