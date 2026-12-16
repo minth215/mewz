@@ -4,8 +4,10 @@
   --panel-border: #2c2e36;
   --text: #e8e9ee;
   --muted: #9a9cab;
-  --upper: #4f8cff;
-  --lower: #ff7a59;
+  --active-white-top: #f1fbd2;
+  --active-white-bottom: #d9f28c;
+  --active-black-top: #9fc63e;
+  --active-black-bottom: #c4e46a;
   --white-key: #fbfbfd;
   --white-key-shade: #e4e5ea;
   --black-key: #1b1c21;
@@ -193,19 +195,10 @@ body {
   position: absolute;
   top: 0;
   bottom: 0;
-  border: 2px solid;
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.18);
   box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.35);
   pointer-events: none;
-}
-
-.navigator[data-row="upper"] .minimap-window {
-  border-color: var(--upper);
-}
-
-.navigator[data-row="lower"] .minimap-window {
-  border-color: var(--lower);
 }
 
 .midbar {
@@ -283,20 +276,13 @@ body {
   z-index: 2;
 }
 
-.row[data-row="upper"] .key.white.active {
-  background: linear-gradient(to bottom, #c9dbff, #8fb5ff);
+/* 누른 건반: 위아래 줄 모두 옅은 라임색 */
+.key.white.active {
+  background: linear-gradient(to bottom, var(--active-white-top), var(--active-white-bottom));
 }
 
-.row[data-row="upper"] .key.black.active {
-  background: linear-gradient(to bottom, #2f5fc4, var(--upper));
-}
-
-.row[data-row="lower"] .key.white.active {
-  background: linear-gradient(to bottom, #ffd9ce, #ffaa94);
-}
-
-.row[data-row="lower"] .key.black.active {
-  background: linear-gradient(to bottom, #c4492b, var(--lower));
+.key.black.active {
+  background: linear-gradient(to bottom, var(--active-black-top), var(--active-black-bottom));
 }
 
 .key .label {
