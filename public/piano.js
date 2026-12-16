@@ -30,7 +30,8 @@ let visibleWhite = 21;
 
 function loadSettings() {
   // upperWhite/lowerWhite: 각 줄에서 보이는 첫 흰 건반 (0 = A0), visibleWhite: null이면 화면 폭에 맞춤
-  const defaults = { upperWhite: null, lowerWhite: null, visibleWhite: null, labels: true, volume: 0.7 };
+  // tone: 음색(TONES의 키), transpose: 조 옮김 반음 수(-12~12)
+  const defaults = { upperWhite: null, lowerWhite: null, visibleWhite: null, labels: true, volume: 0.7, tone: 'grand', transpose: 0 };
   try {
     return { ...defaults, ...JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') };
   } catch {
@@ -48,7 +49,23 @@ function saveSettings() {
 
 /* ---------- 오디오 ---------- */
 
-const audio = { ctx: null, master: null, wave: null };
+const audio = { ctx: null, master: null, waves: null };
+
+// 음색 목록 (메뉴에 나오는 순서)
+const TONES = {
+  grand: '그랜드 피아노',
+  electric: '일렉트릭 피아노',
+  organ: '파이프 오르간',
+  musicbox: '오르골',
+};
+
+const TRANSPOSE_MIN = -12;
+const TRANSPOSE_MAX = 12;
+const KEY_NAMES = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+
+function makeWave(ctx, harmonics) {
+  return ctx.createPeriodicWave(new Float32Array(harmonics.length), Float32Array.from(harmonics));
+}
 const voices = new Set();
 const sustainedVoices = new Set();
 
@@ -83,16 +100,19 @@ function initAudio() {
   master.connect(compressor);
   compressor.connect(ctx.destination);
 
-  // 피아노와 비슷하게 배음이 빠르게 줄어드는 파형
-  const harmonics = [0, 1, 0.55, 0.32, 0.2, 0.13, 0.085, 0.055, 0.035, 0.022, 0.014];
-  audio.wave = ctx.createPeriodicWave(new Float32Array(harmonics.length), Float32Array.from(harmonics));
+  audio.waves = {
+    // 피아노와 비슷하게 배음이 빠르게 줄어드는 파형
+    grand: makeWave(ctx, [0, 1, 0.55, 0.32, 0.2, 0.13, 0.085, 0.055, 0.035, 0.022, 0.014]),
+    // 파이프 오르간: 기음과 옥타브(2·4·8배음) 위주로 겹친 파형
+    organ: makeWave(ctx, [0, 1, 0.7, 0.28, 0.5, 0.1, 0.22, 0, 0.16]),
+  };
   audio.ctx = ctx;
   audio.master = master;
 
   if (ctx.state !== 'running') ctx.resume();
 }
 
-function startVoice(midi) {
+function startVoice(keyMidi) {
   initAudio();
   const { ctx } = audio;
 
@@ -101,49 +121,23 @@ function startVoice(midi) {
     stopVoice(oldest, 0.01);
   }
 
+  const midi = keyMidi + settings.transpose;
   const now = ctx.currentTime;
   const freq = 440 * Math.pow(2, (midi - 69) / 12);
   const pitch = Math.min(Math.max((midi - 21) / 87, 0), 1);
-  const decayTc = 1.3 - 1.05 * pitch;
-  const peak = 0.22;
-
-  const osc = ctx.createOscillator();
-  osc.setPeriodicWave(audio.wave);
-  osc.frequency.value = freq;
-
-  const shimmer = ctx.createOscillator();
-  shimmer.type = 'sine';
-  shimmer.frequency.value = freq;
-  shimmer.detune.value = 4;
-  const shimmerGain = ctx.createGain();
-  shimmerGain.gain.value = 0.25;
-
-  const filter = ctx.createBiquadFilter();
-  filter.type = 'lowpass';
-  filter.Q.value = 0.4;
-  filter.frequency.setValueAtTime(Math.min(freq * 12, 16000), now);
-  filter.frequency.setTargetAtTime(Math.min(freq * 3, 6000), now, decayTc * 0.4);
 
   const gain = ctx.createGain();
-  gain.gain.setValueAtTime(0, now);
-  gain.gain.linearRampToValueAtTime(peak, now + 0.004);
-  gain.gain.setTargetAtTime(peak * 0.45, now + 0.004, 0.09);
-  gain.gain.setTargetAtTime(0.0001, now + 0.25, decayTc);
-
-  osc.connect(filter);
-  shimmer.connect(shimmerGain);
-  shimmerGain.connect(filter);
-  filter.connect(gain);
   gain.connect(audio.master);
+  const build = VOICE_BUILDERS[settings.tone] || VOICE_BUILDERS.grand;
+  const { oscillators, nodes, endAt, release } = build(ctx, gain, freq, pitch, now);
 
-  const endAt = now + 0.25 + decayTc * 8;
-  osc.start(now);
-  shimmer.start(now);
-  osc.stop(endAt);
-  shimmer.stop(endAt);
+  oscillators.forEach((osc) => {
+    osc.start(now);
+    if (endAt) osc.stop(endAt);
+  });
 
-  const voice = { gain, oscillators: [osc, shimmer], nodes: [osc, shimmer, shimmerGain, filter, gain], stopped: false };
-  osc.onended = () => {
+  const voice = { gain, oscillators, nodes: [...nodes, gain], release, stopped: false };
+  oscillators[0].onended = () => {
     voice.nodes.forEach((node) => node.disconnect());
     voices.delete(voice);
     sustainedVoices.delete(voice);
@@ -152,7 +146,150 @@ function startVoice(midi) {
   return voice;
 }
 
-function stopVoice(voice, timeConstant = 0.07) {
+function sine(ctx, freq, detune = 0) {
+  const osc = ctx.createOscillator();
+  osc.type = 'sine';
+  osc.frequency.value = freq;
+  osc.detune.value = detune;
+  return osc;
+}
+
+// 음색마다 오실레이터를 만들어 out(음량 엔벨로프)에 연결한다.
+// endAt: 저절로 소리가 끝나는 시각(없으면 건반을 뗄 때까지 계속), release: 뗐을 때 줄어드는 시간 상수
+const VOICE_BUILDERS = {
+  grand(ctx, out, freq, pitch, now) {
+    const decayTc = 1.3 - 1.05 * pitch;
+    const peak = 0.22;
+
+    const osc = ctx.createOscillator();
+    osc.setPeriodicWave(audio.waves.grand);
+    osc.frequency.value = freq;
+
+    const shimmer = sine(ctx, freq, 4);
+    const shimmerGain = ctx.createGain();
+    shimmerGain.gain.value = 0.25;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.Q.value = 0.4;
+    filter.frequency.setValueAtTime(Math.min(freq * 12, 16000), now);
+    filter.frequency.setTargetAtTime(Math.min(freq * 3, 6000), now, decayTc * 0.4);
+
+    out.gain.setValueAtTime(0, now);
+    out.gain.linearRampToValueAtTime(peak, now + 0.004);
+    out.gain.setTargetAtTime(peak * 0.45, now + 0.004, 0.09);
+    out.gain.setTargetAtTime(0.0001, now + 0.25, decayTc);
+
+    osc.connect(filter);
+    shimmer.connect(shimmerGain);
+    shimmerGain.connect(filter);
+    filter.connect(out);
+
+    return { oscillators: [osc, shimmer], nodes: [osc, shimmer, shimmerGain, filter], endAt: now + 0.25 + decayTc * 8, release: 0.07 };
+  },
+
+  // FM 합성: 모듈레이터가 처음에 세게 걸렸다가 빠르게 줄어 '팅' 하는 어택을 만든다
+  electric(ctx, out, freq, pitch, now) {
+    const decayTc = 2.2 - 1.7 * pitch;
+    const peak = 0.24;
+
+    const carrier = sine(ctx, freq);
+    const modulator = sine(ctx, freq);
+    const modDepth = ctx.createGain();
+    modDepth.gain.setValueAtTime(freq * 2.2, now);
+    modDepth.gain.setTargetAtTime(freq * 0.35, now, 0.12);
+    modulator.connect(modDepth);
+    modDepth.connect(carrier.frequency);
+
+    // 높은 배음의 금속성 '띵' 소리 (금방 사라짐)
+    const tine = sine(ctx, freq * 7);
+    const tineGain = ctx.createGain();
+    tineGain.gain.setValueAtTime(0.06, now);
+    tineGain.gain.setTargetAtTime(0, now, 0.04);
+    tine.connect(tineGain);
+
+    out.gain.setValueAtTime(0, now);
+    out.gain.linearRampToValueAtTime(peak, now + 0.003);
+    out.gain.setTargetAtTime(peak * 0.55, now + 0.003, 0.25);
+    out.gain.setTargetAtTime(0.0001, now + 0.4, decayTc);
+
+    carrier.connect(out);
+    tineGain.connect(out);
+
+    return {
+      oscillators: [carrier, modulator, tine],
+      nodes: [carrier, modulator, modDepth, tine, tineGain],
+      endAt: now + 0.4 + decayTc * 8,
+      release: 0.09,
+    };
+  },
+
+  // 건반을 누르고 있는 동안 소리가 줄지 않는다
+  organ(ctx, out, freq, pitch, now) {
+    const peak = 0.12;
+
+    const pipe = ctx.createOscillator();
+    pipe.setPeriodicWave(audio.waves.organ);
+    pipe.frequency.value = freq;
+    // 파이프 여러 개가 같이 울리는 느낌을 주려고 살짝 어긋난 소리를 섞는다
+    const rank = ctx.createOscillator();
+    rank.setPeriodicWave(audio.waves.organ);
+    rank.frequency.value = freq;
+    rank.detune.value = 5;
+    const rankGain = ctx.createGain();
+    rankGain.gain.value = 0.5;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.Q.value = 0.3;
+    filter.frequency.value = Math.min(freq * 10, 9000);
+
+    out.gain.setValueAtTime(0, now);
+    out.gain.linearRampToValueAtTime(peak, now + 0.04);
+
+    pipe.connect(filter);
+    rank.connect(rankGain);
+    rankGain.connect(filter);
+    filter.connect(out);
+
+    return { oscillators: [pipe, rank], nodes: [pipe, rank, rankGain, filter], endAt: null, release: 0.06 };
+  },
+
+  // 맑은 기음 + 빨리 사라지는 높은 금속성 배음, 건반을 떼도 잠깐 더 울린다
+  musicbox(ctx, out, freq, pitch, now) {
+    const decayTc = 0.9 - 0.55 * pitch;
+    const peak = 0.26;
+
+    const base = sine(ctx, freq);
+    const bell = sine(ctx, freq * 4.01);
+    const bellGain = ctx.createGain();
+    bellGain.gain.setValueAtTime(0.35, now);
+    bellGain.gain.setTargetAtTime(0, now, decayTc * 0.25);
+    const ping = sine(ctx, freq * 6.8);
+    const pingGain = ctx.createGain();
+    pingGain.gain.setValueAtTime(0.12, now);
+    pingGain.gain.setTargetAtTime(0, now, 0.03);
+
+    out.gain.setValueAtTime(0, now);
+    out.gain.linearRampToValueAtTime(peak, now + 0.002);
+    out.gain.setTargetAtTime(0.0001, now + 0.002, decayTc);
+
+    base.connect(out);
+    bell.connect(bellGain);
+    bellGain.connect(out);
+    ping.connect(pingGain);
+    pingGain.connect(out);
+
+    return {
+      oscillators: [base, bell, ping],
+      nodes: [base, bell, bellGain, ping, pingGain],
+      endAt: now + decayTc * 8,
+      release: 0.35,
+    };
+  },
+};
+
+function stopVoice(voice, timeConstant = voice && voice.release) {
   if (!voice || voice.stopped) return;
   voice.stopped = true;
   const now = audio.ctx.currentTime;
@@ -489,6 +626,84 @@ labelsBtn.addEventListener('click', () => {
   applyLabels();
 });
 
+/* 톤 메뉴 */
+
+const toneBtn = document.getElementById('tone-btn');
+const toneMenu = document.getElementById('tone-menu');
+
+Object.entries(TONES).forEach(([id, name]) => {
+  const option = document.createElement('button');
+  option.type = 'button';
+  option.className = 'tone-option';
+  option.setAttribute('role', 'menuitemradio');
+  option.dataset.tone = id;
+  option.textContent = name;
+  option.addEventListener('click', () => {
+    setTone(id);
+    closeToneMenu();
+  });
+  toneMenu.appendChild(option);
+});
+
+function setTone(id) {
+  if (!TONES[id]) id = 'grand';
+  settings.tone = id;
+  saveSettings();
+  toneBtn.setAttribute('aria-label', `톤: ${TONES[id]}`);
+  toneBtn.title = `톤: ${TONES[id]}`;
+  toneMenu.querySelectorAll('.tone-option').forEach((option) => {
+    option.setAttribute('aria-checked', String(option.dataset.tone === id));
+  });
+}
+
+function openToneMenu() {
+  toneMenu.hidden = false;
+  toneBtn.setAttribute('aria-expanded', 'true');
+}
+
+function closeToneMenu() {
+  toneMenu.hidden = true;
+  toneBtn.setAttribute('aria-expanded', 'false');
+}
+
+toneBtn.addEventListener('click', () => {
+  if (toneMenu.hidden) openToneMenu();
+  else closeToneMenu();
+});
+
+// 메뉴 바깥을 누르면 닫는다 (건반을 누른 경우에도 닫고 소리는 그대로 낸다)
+document.addEventListener('pointerdown', (event) => {
+  if (!toneMenu.hidden && !event.target.closest('.tone')) closeToneMenu();
+}, true);
+
+window.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') closeToneMenu();
+});
+
+/* 조 옮김 */
+
+const transposeLabel = document.querySelector('.transpose-label');
+const transposeButtons = document.querySelectorAll('[data-transpose]');
+
+function setTranspose(value) {
+  settings.transpose = Math.min(Math.max(Math.round(value) || 0, TRANSPOSE_MIN), TRANSPOSE_MAX);
+  saveSettings();
+  const t = settings.transpose;
+  const name = KEY_NAMES[((t % 12) + 12) % 12];
+  transposeLabel.textContent = `${name}(${t > 0 ? '+' : ''}${t})`;
+  transposeLabel.setAttribute('aria-label', `현재 조 ${name}, ${t}반음. 누르면 C로 되돌림`);
+  transposeButtons.forEach((btn) => {
+    btn.disabled = btn.dataset.transpose === '1' ? t >= TRANSPOSE_MAX : t <= TRANSPOSE_MIN;
+  });
+}
+
+transposeButtons.forEach((btn) => {
+  btn.addEventListener('click', () => setTranspose(settings.transpose + Number(btn.dataset.transpose)));
+});
+transposeLabel.addEventListener('click', () => setTranspose(0));
+
+/* 보이는 건반 수 */
+
 const zoomLabel = document.querySelector('.zoom-label');
 const zoomButtons = document.querySelectorAll('.zoom-btn');
 
@@ -529,4 +744,6 @@ window.addEventListener('resize', handleResize);
 window.addEventListener('orientationchange', handleResize);
 
 applyLabels();
+setTone(settings.tone);
+setTranspose(settings.transpose);
 initRows();

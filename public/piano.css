@@ -95,6 +95,118 @@ body {
   font-weight: 600;
 }
 
+/* 원형 아이콘 버튼 (서스테인, 톤) */
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.icon-btn svg {
+  width: 20px;
+  height: 20px;
+}
+
+.icon-btn[aria-pressed="true"],
+.icon-btn[aria-expanded="true"] {
+  background: #e8e9ee;
+  border-color: #e8e9ee;
+  color: #15161a;
+}
+
+/* 톤 드롭다운 */
+.tone {
+  position: relative;
+}
+
+.tone-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  min-width: 168px;
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+.tone-menu[hidden] {
+  display: none;
+}
+
+.tone-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 10px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text);
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.tone-option::before {
+  content: "";
+  flex: 0 0 14px;
+  text-align: center;
+}
+
+.tone-option[aria-checked="true"]::before {
+  content: "✓";
+}
+
+.tone-option:hover,
+.tone-option:focus-visible {
+  background: rgba(255, 255, 255, 0.08);
+  outline: none;
+}
+
+/* 조 옮김 */
+.transpose {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 4px;
+}
+
+.transpose-caption {
+  margin-right: 2px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.transpose-label {
+  min-width: 64px;
+  height: 30px;
+  padding: 0 4px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  text-align: center;
+  white-space: nowrap;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
 .zoom {
   display: flex;
   align-items: center;
@@ -341,6 +453,20 @@ body {
   gap: 8px;
 }
 
+.compact .icon-btn {
+  width: 32px;
+  height: 32px;
+}
+
+.compact .icon-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.compact .transpose-label {
+  height: 26px;
+}
+
 .compact .toggle {
   height: 28px;
   padding: 0 9px;
@@ -367,6 +493,7 @@ body {
 
 /* 앱 폭이 좁을 때 */
 .narrow .volume span,
+.narrow .transpose-caption,
 .narrow .toolbar-link {
   display: none;
 }

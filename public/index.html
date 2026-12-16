@@ -69,17 +69,34 @@
   <div class="app">
     <header class="toolbar">
       <div class="toolbar-side left">
-        <button type="button" id="sustain-btn" class="toggle" aria-pressed="false">서스테인</button>
-        <button type="button" id="labels-btn" class="toggle" aria-pressed="true">음이름</button>
-      </div>
+        <button type="button" id="sustain-btn" class="icon-btn" aria-pressed="false" aria-label="서스테인" title="서스테인">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4.5 4h15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            <path d="M10.6 6.5h2.8l2.9 9.2c.9 2.9-.9 5.3-4.3 5.3s-5.2-2.4-4.3-5.3Z" fill="currentColor" />
+          </svg>
+        </button>
 
-      <div class="navigator" data-row="upper">
-        <button type="button" class="nav-step" data-step="-7" aria-label="위 건반 한 옥타브 왼쪽으로">‹</button>
-        <div class="minimap" role="slider" aria-label="위 건반 범위"><div class="minimap-keys"></div><div class="minimap-window"></div></div>
-        <button type="button" class="nav-step" data-step="7" aria-label="위 건반 한 옥타브 오른쪽으로">›</button>
+        <div class="tone">
+          <button type="button" id="tone-btn" class="icon-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="tone-menu" aria-label="톤" title="톤">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M10 17.5V5.2l9-2.2v11.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+              <ellipse cx="7.2" cy="17.6" rx="3.2" ry="2.5" fill="currentColor" />
+              <ellipse cx="16.2" cy="14.6" rx="3.2" ry="2.5" fill="currentColor" />
+            </svg>
+          </button>
+          <div class="tone-menu" id="tone-menu" role="menu" aria-label="톤 선택" hidden></div>
+        </div>
+
+        <div class="transpose" role="group" aria-label="조 옮김">
+          <span class="transpose-caption">조 옮김</span>
+          <button type="button" class="nav-step" data-transpose="-1" aria-label="반음 내리기">‹</button>
+          <button type="button" class="transpose-label" aria-live="polite" title="눌러서 C(0)으로 되돌리기">C(0)</button>
+          <button type="button" class="nav-step" data-transpose="1" aria-label="반음 올리기">›</button>
+        </div>
       </div>
 
       <div class="toolbar-side right">
+        <button type="button" id="labels-btn" class="toggle" aria-pressed="true">음이름</button>
         <label class="volume">
           <span>볼륨</span>
           <input type="range" id="volume" min="0" max="100" value="70" />
@@ -89,6 +106,16 @@
     </header>
 
     <main class="keyboards">
+      <div class="midbar">
+        <div class="toolbar-side left"></div>
+        <div class="navigator" data-row="upper">
+          <button type="button" class="nav-step" data-step="-7" aria-label="위 건반 한 옥타브 왼쪽으로">‹</button>
+          <div class="minimap" role="slider" aria-label="위 건반 범위"><div class="minimap-keys"></div><div class="minimap-window"></div></div>
+          <button type="button" class="nav-step" data-step="7" aria-label="위 건반 한 옥타브 오른쪽으로">›</button>
+        </div>
+        <div class="toolbar-side right"></div>
+      </div>
+
       <section class="row" data-row="upper" aria-label="위 건반">
         <div class="keyboard"><div class="strip"></div></div>
       </section>
