@@ -654,6 +654,8 @@ function setVisibleWhite(count) {
 
 function autoVisibleWhite() {
   const width = rows.upper.el.querySelector('.keyboard').clientWidth;
+  // 녹음 목록을 보고 있어 건반이 숨겨져 있으면 그대로 둔다
+  if (!width) return visibleWhite;
   return Math.min(Math.max(Math.round(width / DEFAULT_KEY_PX), VISIBLE_STEPS[0]), WHITE_KEY_COUNT);
 }
 
@@ -773,6 +775,10 @@ function endPointer(event) {
 window.addEventListener('pointerup', endPointer);
 window.addEventListener('pointercancel', endPointer);
 keyboardsEl.addEventListener('contextmenu', (event) => event.preventDefault());
+// iOS에서 건반을 길게 누르면 음이름 글자가 돋보기로 확대되거나 선택되는 동작을 막는다 (소리는 pointer 이벤트로 낸다)
+keyboardsEl.addEventListener('touchstart', (event) => {
+  if (event.target.closest('.key')) event.preventDefault();
+}, { passive: false });
 document.addEventListener('gesturestart', (event) => event.preventDefault());
 
 /* ---------- 컴퓨터 키보드 ---------- */

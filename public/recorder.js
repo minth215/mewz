@@ -256,6 +256,7 @@
     playing: false,
     mode: 'keys', // 'keys' 건반에 불을 켜며 / 'sheet' 악보를 보며
     ids: new Set(),
+    fromList: false, // 녹음 목록에서 건반 버전으로 틀었으면 끝난 뒤 목록으로 돌아간다
     events: [],
     index: 0,
     pending: [], // 소리를 낸 뒤 아직 줄이기를 예약하지 않은 음: { voice, end }
@@ -274,6 +275,7 @@
     if (items.length === 0) return;
     initAudio();
     player.mode = mode;
+    player.fromList = false;
     player.events = items.flatMap(buildSchedule).sort((a, b) => a.start - b.start);
     player.total = Math.max(...items.map((item) => item.duration), ...player.events.map((e) => e.end));
     player.ids = new Set(items.map((item) => item.id));
@@ -319,7 +321,7 @@
     });
 
     if (player.index >= player.events.length && player.pending.length === 0 && now > player.startAt + player.total / 1000 + 0.3) {
-      stopPlayback();
+      finishPlayback();
     }
   }
 
@@ -368,7 +370,17 @@
   }
 
   document.getElementById('rec-stop').addEventListener('click', stopPlayback);
-  document.getElementById('play-chip-stop').addEventListener('click', stopPlayback);
+  // 재생이 끝나거나 메뉴 바의 정지를 누르면: 목록에서 건반 버전으로 튼 것이면 목록으로 돌아간다
+  // (그 사이 녹음을 시작했으면 녹음이 끊기지 않게 건반 화면에 남는다)
+  function finishPlayback() {
+    const backToList = player.mode === 'keys' && player.fromList;
+    stopPlayback();
+    if (backToList && !recording.active && !document.hidden && !appRoot.classList.contains('recordings-open')) {
+      openRecordings();
+    }
+  }
+
+  document.getElementById('play-chip-stop').addEventListener('click', finishPlayback);
 
   /* ---------- 건반 버전: 재생되는 음의 건반에 불을 켠다 ---------- */
 
@@ -540,7 +552,7 @@
         responsive: 'resize',
         foregroundColor: '#e8e9ee',
         staffwidth: Math.max(width - 40, 280),
-        wrap: { minSpacing: 1.8, maxSpacing: 2.7, preferredMeasuresPerLine: measuresPerLine(width) },
+        wrap: { minSpacing: width < 560 ? 1.3 : 1.8, maxSpacing: 2.7, preferredMeasuresPerLine: measuresPerLine(width) },
         paddingtop: 6,
         paddingbottom: 6,
         paddingleft: 0,
@@ -639,9 +651,11 @@
   });
 
   function showSheet() {
+    const wasOpen = appRoot.classList.contains('recordings-open');
     appRoot.classList.add('recordings-open');
     recordingsView.hidden = true;
     sheetView.hidden = false;
+    if (!wasOpen) refreshLayout();
   }
 
   function hideSheet() {
@@ -681,20 +695,38 @@
   let items = [];
   const selected = new Set();
 
+  // 건반 화면은 항상 가로, 녹음 목록·악보 화면은 기기 방향을 따른다 (index.html의 updateLayout)
+  function refreshLayout() {
+    if (window.updateLayout) window.updateLayout();
+    window.dispatchEvent(new Event('resize'));
+  }
+
   function showRecordings() {
     if (recording.active) stopRecording();
     window.metronome.stop();
     dropdowns.forEach(closeDropdown);
     releaseAll();
+    const wasOpen = appRoot.classList.contains('recordings-open');
     appRoot.classList.add('recordings-open');
     sheetView.hidden = true;
     recordingsView.hidden = false;
+    if (!wasOpen) {
+      // 안드로이드 홈 화면 앱은 건반을 칠 때 가로로 고정하므로 목록에서는 풀어 준다
+      try {
+        if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock();
+      } catch {
+        // 지원하지 않으면 무시
+      }
+      refreshLayout();
+    }
     renderList();
   }
 
   function hideRecordings() {
+    if (!appRoot.classList.contains('recordings-open')) return;
     appRoot.classList.remove('recordings-open');
     recordingsView.hidden = true;
+    refreshLayout();
   }
 
   // 주소에 #recordings, #sheet를 붙여 두어 뒤로 가기(스와이프)로도 앞 화면으로 돌아갈 수 있게 한다
@@ -746,6 +778,7 @@
       initAudio();
       closeRecordings();
       playRecordings(list, 'keys');
+      player.fromList = true;
     }
   }
 

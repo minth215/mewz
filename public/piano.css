@@ -453,6 +453,11 @@ body {
 }
 
 .key .label {
+  /* 길게 눌러도 글자가 선택·확대되지 않게 */
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
   margin-bottom: 6px;
   font-size: 11px;
   color: #8a8c98;
@@ -1219,4 +1224,69 @@ textarea {
 
 .narrow .sheet-block h2 .sheet-info {
   display: inline;
+}
+
+/* ---------- 세로로 든 휴대폰의 녹음 목록·악보 화면 (index.html에서 .portrait 지정) ---------- */
+
+.portrait .rec-header {
+  flex-wrap: wrap;
+  height: auto;
+  row-gap: 8px;
+  padding: 8px 0 4px;
+}
+
+.portrait .rec-header > * {
+  order: 1;
+}
+
+.portrait #rec-import {
+  order: 2;
+}
+
+/* 여기서 줄을 바꾼다 */
+.portrait #recordings .rec-header::after {
+  content: "";
+  order: 3;
+  flex-basis: 100%;
+}
+
+.portrait .view-mode {
+  order: 4;
+}
+
+.portrait .rec-storage {
+  order: 5;
+  text-align: right;
+}
+
+.portrait .rec-header h1 {
+  flex: 1 1 auto;
+}
+
+.portrait .rec-actions {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+
+.portrait .sheet-heading {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.portrait .sheet-heading h1 {
+  max-width: 100%;
+}
+
+.portrait .sheet-info {
+  display: inline;
+}
+
+.portrait #sheet-time {
+  margin-left: auto;
+}
+
+/* iOS 26 홈 화면 앱에서 화면 아래쪽이 잘려 있을 때는 아래 여백을 두지 않는다 */
+.short-viewport.portrait .app {
+  padding-bottom: 0;
 }

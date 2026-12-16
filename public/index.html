@@ -41,12 +41,15 @@
     function update() {
       var w = window.innerWidth;
       var h = window.innerHeight;
-      var rotated = touch && h > w;
+      // 건반 화면은 항상 가로로 보여 주고, 녹음 목록·악보 화면은 기기 방향을 그대로 따른다
+      var freeOrientation = root.classList.contains('recordings-open');
+      var rotated = touch && h > w && !freeOrientation;
       var appWidth = rotated ? h : w;
       var appHeight = rotated ? w : h;
       root.style.setProperty('--app-width', appWidth + 'px');
       root.style.setProperty('--app-height', appHeight + 'px');
       root.classList.toggle('rotated', rotated);
+      root.classList.toggle('portrait', !rotated && h > w);
       root.classList.toggle('compact', appHeight <= 420);
       root.classList.toggle('narrow', appWidth <= 640);
 
@@ -68,6 +71,8 @@
       root.classList.toggle('cutout-right', touch && landscape && (angle === -90 || angle === 270));
     }
     update();
+    // 화면(건반 ↔ 녹음 목록)이 바뀔 때 recorder.js가 다시 부른다
+    window.updateLayout = update;
     window.addEventListener('resize', update);
     window.addEventListener('orientationchange', update);
   })();
