@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 240 240" role="img" aria-label="뮤즈">
+  <defs>
+    <filter id="furSoft" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="0.9"/></filter>
+  </defs>
+  <rect width="240" height="240" fill="#ffffff"/>
+  <g transform="rotate(-10 118 117.6) translate(-30 38.9) scale(4.625)">
+    <rect x="6" y="33" width="52" height="61" fill="#191722"/>
+    <path d="M8 27 L11.3 10 Q11.5 5.5 16 7.8 L30 17 Z" fill="#191722"/>
+    <path d="M56 27 L52.7 10 Q52.5 5.5 48 7.8 L34 17 Z" fill="#191722"/>
+    <path d="M6 34 A26 22 0 0 1 58 34 Z" fill="#191722"/>
+    <path d="M32 28 C32.6 31 34.5 33.2 38.5 35.2 C44 37.8 48 41 48 48 L48 94 L16 94 L16 48 C16 41 20 37.8 25.5 35.2 C29.5 33.2 31.4 31 32 28 Z" fill="#ffffff" filter="url(#furSoft)"/>
+    <circle cx="23" cy="26" r="6.5" fill="#cfee2b"/><circle cx="23.2" cy="26.6" r="5" fill="#191722"/><circle cx="20.6" cy="23.8" r="2.5" fill="#fff"/>
+    <circle cx="41" cy="26" r="6.5" fill="#cfee2b"/><circle cx="41.2" cy="26.6" r="5" fill="#191722"/><circle cx="38.6" cy="23.8" r="2.5" fill="#fff"/>
+  </g>
+</svg>

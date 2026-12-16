@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dual-piano-v2';
+const CACHE_NAME = 'muse-v3';
 // sw.js 기준 상대 경로. GitHub Pages 프로젝트 사이트(하위 경로)에서도 동작하도록 절대 경로를 쓰지 않는다.
 const SHELL_FILES = [
   './',
@@ -6,9 +6,10 @@ const SHELL_FILES = [
   './piano.css',
   './piano.js',
   './manifest.json',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/apple-touch-icon.png',
+  './icons/muse-icon-4a.svg',
+  './icons/muse-icon-4a-180.png',
+  './icons/muse-icon-4a-192.png',
+  './icons/muse-icon-4a-512.png',
 ];
 
 self.addEventListener('install', (event) => {

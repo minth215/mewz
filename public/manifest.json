@@ -1,6 +1,6 @@
 {
-  "name": "듀얼 피아노",
-  "short_name": "듀얼 피아노",
+  "name": "뮤즈",
+  "short_name": "뮤즈",
   "description": "위/아래 두 줄 건반으로 동시에 연주하는 작곡용 피아노",
   "start_url": ".",
   "scope": ".",
@@ -10,22 +10,28 @@
   "theme_color": "#15161a",
   "icons": [
     {
-      "src": "icons/icon-192.png",
+      "src": "icons/muse-icon-4a-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "icons/icon-512.png",
+      "src": "icons/muse-icon-4a-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "icons/icon-maskable-512.png",
-      "sizes": "512x512",
+      "src": "icons/muse-icon-4a-1024.png",
+      "sizes": "1024x1024",
       "type": "image/png",
-      "purpose": "maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "icons/muse-icon-4a.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
     }
   ]
 }
