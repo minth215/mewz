@@ -852,7 +852,7 @@ textarea {
   width: 100%;
   padding: 2px 4px;
   margin-left: -4px;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--text);
   background: transparent;
@@ -862,11 +862,11 @@ textarea {
   text-overflow: ellipsis;
 }
 
-.rec-title[readonly] {
-  cursor: default;
-  -webkit-user-select: none;
-  user-select: none;
-  pointer-events: none;
+/* 제목은 누르면 바로 고칠 수 있다 (iOS는 글자 선택을 막아 두면 입력도 안 되므로 풀어 준다) */
+.rec-title {
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 .rec-item.editing .rec-title {
@@ -926,11 +926,6 @@ textarea {
 
 .narrow .rec-meta {
   font-size: 11px;
-}
-
-.rec-item.editing .rec-title {
-  -webkit-user-select: text;
-  user-select: text;
 }
 
 /* ---------- 메트로놈 ---------- */
@@ -1289,4 +1284,28 @@ textarea {
 /* iOS 26 홈 화면 앱에서 화면 아래쪽이 잘려 있을 때는 아래 여백을 두지 않는다 */
 .short-viewport.portrait .app {
   padding-bottom: 0;
+}
+
+/*
+ * iOS 26 홈 화면 앱의 상태 표시줄 흐림 효과 막기: 화면 맨 위 가운데에 가로 전체를 덮는 고정된 불투명 띠가 있으면
+ * iOS가 흐림 대신 그 색으로 상태 표시줄 쪽을 칠한다. 띠는 10px보다 높아야 하고, 내용은 띠 아래에서 시작한다.
+ */
+.top-edge {
+  display: none;
+}
+
+.recordings-open .top-edge {
+  display: block;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 30;
+  height: max(12px, env(safe-area-inset-top));
+  background-color: #15161a;
+}
+
+.recordings-open:not(.rotated) .app {
+  padding-top: max(12px, env(safe-area-inset-top));
+  background-color: #15161a;
 }

@@ -826,8 +826,9 @@
     const title = document.createElement('input');
     title.className = 'rec-title';
     title.value = item.title;
-    title.readOnly = true;
-    title.setAttribute('aria-label', '녹음 제목');
+    title.enterKeyHint = 'done';
+    title.maxLength = 100;
+    title.setAttribute('aria-label', '녹음 제목 (눌러서 바꾸기)');
     title.addEventListener('keydown', (event) => {
       if (event.key === 'Enter') title.blur();
       if (event.key === 'Escape') {
@@ -835,9 +836,9 @@
         title.blur();
       }
     });
+    // 제목을 누르면 바로 고칠 수 있고, 다른 곳을 누르거나 완료(Enter)를 누르면 저장한다
+    title.addEventListener('focus', () => li.classList.add('editing'));
     title.addEventListener('blur', async () => {
-      if (title.readOnly) return;
-      title.readOnly = true;
       li.classList.remove('editing');
       const next = title.value.trim();
       if (!next || next === item.title) {
@@ -865,17 +866,6 @@
     });
     play.classList.add('rec-play');
 
-    const rename = iconButton(
-      '제목 바꾸기',
-      '<path d="M5 19h3.5L18.5 9 15 5.5 5 15.5Z M13.5 7l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" />',
-      () => {
-        li.classList.add('editing');
-        title.readOnly = false;
-        title.focus();
-        title.select();
-      }
-    );
-
     const share = iconButton(
       '파일로 내보내기',
       '<path d="M12 15V4m0 0L8 8m4-4 4 4M6 12v6.5h12V12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />',
@@ -897,7 +887,7 @@
 
     const buttons = document.createElement('div');
     buttons.className = 'rec-buttons';
-    buttons.append(rename, share, remove);
+    buttons.append(share, remove);
 
     li.append(check, play, info, buttons);
     return li;
