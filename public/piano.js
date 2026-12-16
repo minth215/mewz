@@ -63,6 +63,14 @@ const TRANSPOSE_MIN = -12;
 const TRANSPOSE_MAX = 12;
 const KEY_NAMES = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
 
+// 해머가 현을 때리는 '톡' 소리에 쓰는 짧은 잡음
+function makeNoise(ctx, seconds) {
+  const buffer = ctx.createBuffer(1, Math.round(ctx.sampleRate * seconds), ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  return buffer;
+}
+
 function makeWave(ctx, harmonics) {
   return ctx.createPeriodicWave(new Float32Array(harmonics.length), Float32Array.from(harmonics));
 }
@@ -100,9 +108,8 @@ function initAudio() {
   master.connect(compressor);
   compressor.connect(ctx.destination);
 
+  audio.noise = makeNoise(ctx, 0.08);
   audio.waves = {
-    // 피아노와 비슷하게 배음이 빠르게 줄어드는 파형
-    grand: makeWave(ctx, [0, 1, 0.55, 0.32, 0.2, 0.13, 0.085, 0.055, 0.035, 0.022, 0.014]),
     // 파이프 오르간: 기음과 옥타브(2·4·8배음) 위주로 겹친 파형
     organ: makeWave(ctx, [0, 1, 0.7, 0.28, 0.5, 0.1, 0.22, 0, 0.16]),
   };
@@ -157,35 +164,75 @@ function sine(ctx, freq, detune = 0) {
 // 음색마다 오실레이터를 만들어 out(음량 엔벨로프)에 연결한다.
 // endAt: 저절로 소리가 끝나는 시각(없으면 건반을 뗄 때까지 계속), release: 뗐을 때 줄어드는 시간 상수
 const VOICE_BUILDERS = {
+  // 배음을 하나씩 따로 만들어(가산 합성) 높은 배음일수록 먼저 사라지게 한다.
+  // 처음엔 밝다가 금방 부드러워지는 피아노 특유의 음색 변화와, 쳤을 때 빨리 줄었다가 길게 남는 울림을 흉내 낸다.
   grand(ctx, out, freq, pitch, now) {
-    const decayTc = 1.3 - 1.05 * pitch;
-    const peak = 0.22;
+    const tail = 2.6 - 2.15 * pitch; // 길게 남는 울림의 시간 상수 (저음일수록 김)
+    const level = 0.13;
+    // 저음은 배음이 풍부하고 고음은 기음 위주
+    const rolloff = 0.1 + 1.1 * pitch;
+    const amps = [1, 0.5, 0.26, 0.15, 0.09, 0.05, 0.03];
+    // 실제 피아노 현은 배음이 정수배보다 살짝 높다 (비조화성)
+    const stretch = 0.00012 + 0.0004 * pitch;
 
-    const osc = ctx.createOscillator();
-    osc.setPeriodicWave(audio.waves.grand);
-    osc.frequency.value = freq;
+    const oscillators = [];
+    const nodes = [];
 
-    const shimmer = sine(ctx, freq, 4);
-    const shimmerGain = ctx.createGain();
-    shimmerGain.gain.value = 0.25;
+    amps.forEach((amp, i) => {
+      const n = i + 1;
+      const partialFreq = n * freq * Math.sqrt(1 + stretch * n * n);
+      const weight = amp * Math.exp(-rolloff * i);
+      if (partialFreq > 9000 || weight < 0.012) return;
+      const a = level * weight;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, now);
+      g.gain.linearRampToValueAtTime(a, now + 0.004);
+      if (n === 1) {
+        // 기음: 쳤을 때 빨리 40%까지 줄고, 이후 길게 남는다
+        g.gain.setTargetAtTime(a * 0.4, now + 0.004, 0.35);
+        g.gain.setTargetAtTime(0.0001, now + 0.6, tail);
+      } else {
+        g.gain.setTargetAtTime(0.0001, now + 0.004, (tail * 0.6) / Math.pow(n, 0.8));
+      }
+      g.connect(out);
+      nodes.push(g);
 
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.Q.value = 0.4;
-    filter.frequency.setValueAtTime(Math.min(freq * 12, 16000), now);
-    filter.frequency.setTargetAtTime(Math.min(freq * 3, 6000), now, decayTc * 0.4);
+      const osc = sine(ctx, partialFreq);
+      osc.connect(g);
+      oscillators.push(osc);
+      nodes.push(osc);
 
-    out.gain.setValueAtTime(0, now);
-    out.gain.linearRampToValueAtTime(peak, now + 0.004);
-    out.gain.setTargetAtTime(peak * 0.45, now + 0.004, 0.09);
-    out.gain.setTargetAtTime(0.0001, now + 0.25, decayTc);
+      // 한 음에 현이 2~3가닥이라 살짝 어긋난 소리가 겹쳐 맥놀이가 생긴다
+      if (n <= 2) {
+        const unison = sine(ctx, partialFreq, n === 1 ? 1.6 : -1.2);
+        const ug = ctx.createGain();
+        ug.gain.value = 0.55;
+        unison.connect(ug);
+        ug.connect(g);
+        oscillators.push(unison);
+        nodes.push(unison, ug);
+      }
+    });
 
-    osc.connect(filter);
-    shimmer.connect(shimmerGain);
-    shimmerGain.connect(filter);
-    filter.connect(out);
+    // 해머 소리
+    const hammer = ctx.createBufferSource();
+    hammer.buffer = audio.noise;
+    const hammerFilter = ctx.createBiquadFilter();
+    hammerFilter.type = 'bandpass';
+    hammerFilter.frequency.value = Math.min(freq * 3, 3500);
+    hammerFilter.Q.value = 0.9;
+    const hammerGain = ctx.createGain();
+    hammerGain.gain.setValueAtTime(level * 0.35, now);
+    hammerGain.gain.setTargetAtTime(0, now, 0.012);
+    hammer.connect(hammerFilter);
+    hammerFilter.connect(hammerGain);
+    hammerGain.connect(out);
+    hammer.start(now);
+    nodes.push(hammer, hammerFilter, hammerGain);
 
-    return { oscillators: [osc, shimmer], nodes: [osc, shimmer, shimmerGain, filter], endAt: now + 0.25 + decayTc * 8, release: 0.07 };
+    out.gain.setValueAtTime(1, now);
+
+    return { oscillators, nodes, endAt: now + 0.6 + tail * 6, release: 0.08 };
   },
 
   // FM 합성: 모듈레이터가 처음에 세게 걸렸다가 빠르게 줄어 '팅' 하는 어택을 만든다
