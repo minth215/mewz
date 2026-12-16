@@ -330,6 +330,11 @@ body {
   padding-left: 0;
 }
 
+/* iOS 26 홈 화면 앱에서 화면 아래쪽이 잘려 홈 인디케이터가 그려지는 영역 밖일 때 (index.html에서 지정) */
+.rotated.short-viewport .app {
+  padding-right: 0;
+}
+
 /* 앱 높이가 낮을 때 (휴대폰) */
 .compact .toolbar {
   height: 40px;

@@ -25,6 +25,11 @@
   (function () {
     var touch = navigator.maxTouchPoints > 0 || matchMedia('(any-pointer: coarse)').matches;
     var root = document.documentElement;
+    var iosStandalone = window.navigator.standalone === true;
+    // env(safe-area-inset-top) 값을 읽기 위한 보이지 않는 요소
+    var probe = document.createElement('div');
+    probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top)';
+    root.appendChild(probe);
     function update() {
       var w = window.innerWidth;
       var h = window.innerHeight;
@@ -36,6 +41,16 @@
       root.classList.toggle('rotated', rotated);
       root.classList.toggle('compact', appHeight <= 420);
       root.classList.toggle('narrow', appWidth <= 640);
+
+      // iOS 26 홈 화면 앱(상태 표시줄 black-translucent로 설치된 경우)은 화면 아래쪽이
+      // 상태 표시줄 높이만큼 그려지지 않는다. 이때 홈 인디케이터는 그려지는 영역 밖에 있으므로
+      // 아래쪽 안전 여백을 따로 두지 않는다.
+      var insetTop = parseFloat(getComputedStyle(probe).paddingTop) || 0;
+      var screenLong = Math.max(screen.width || 0, screen.height || 0);
+      var screenShort = Math.min(screen.width || 0, screen.height || 0);
+      var shortViewport = iosStandalone && h > w && insetTop > 0 &&
+        Math.abs(screenShort - w) <= 1 && screenLong - h >= insetTop - 2;
+      root.classList.toggle('short-viewport', shortViewport);
 
       // 아이폰은 가로일 때 노치(다이내믹 아일랜드)가 한쪽에만 있어도 좌우에 같은 안전 여백을 준다.
       // 기기를 돌린 방향으로 노치 쪽을 알아내서 반대쪽 여백은 쓰게 한다. (90: 왼쪽으로 돌림 → 노치가 왼쪽)
