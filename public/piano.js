@@ -132,8 +132,9 @@ const sustainedVoices = new Set();
 // playback: 무음 모드에서도 소리가 나지만, 소리를 내는 순간 다른 앱의 음악을 멈춘다.
 function applyAudioSession() {
   if (!navigator.audioSession) return;
+  const type = settings.mixAudio ? 'ambient' : 'playback';
   try {
-    navigator.audioSession.type = settings.mixAudio ? 'ambient' : 'playback';
+    if (navigator.audioSession.type !== type) navigator.audioSession.type = type;
   } catch {
     // 지원하지 않으면 무시
   }
@@ -165,6 +166,8 @@ function resumeAudio(ctx) {
 }
 
 function initAudio() {
+  // 다른 코드나 iOS가 세션 종류를 바꿔 놓았을 수 있으므로 소리를 낼 때마다 다시 확인한다
+  applyAudioSession();
   if (audio.ctx) {
     if (audio.ctx.state === 'interrupted' || audio.ctx.state === 'closed') {
       discardAudio();
@@ -900,13 +903,25 @@ makeDropdown(document.getElementById('cat-btn'), document.getElementById('cat-me
 // 다른 앱 음악과 함께 치기 (오디오 세션을 바꿀 수 있는 iOS Safari에서만 보인다)
 const mixBtn = document.getElementById('mix-btn');
 
+const mixStatus = mixBtn.querySelector('.mix-status');
+
 function applyMixSetting() {
   mixBtn.setAttribute('aria-checked', String(settings.mixAudio));
+  updateMixStatus();
+}
+
+// 실제로 적용된 오디오 세션 상태 (문제가 생겼을 때 확인용)
+function updateMixStatus() {
+  if (!navigator.audioSession) return;
+  const session = navigator.audioSession;
+  const ctxState = audio.ctx ? audio.ctx.state : '없음';
+  mixStatus.textContent = `현재 세션: ${session.type} · ${session.state || '?'} · 오디오: ${ctxState}`;
 }
 
 if (navigator.audioSession) {
   mixBtn.hidden = false;
   applyMixSetting();
+  document.getElementById('cat-btn').addEventListener('click', updateMixStatus);
   applyAudioSession();
   mixBtn.addEventListener('click', () => {
     settings.mixAudio = !settings.mixAudio;
