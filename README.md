@@ -2,7 +2,7 @@
 
 작곡할 때 쓰는 웹 피아노입니다. 위/아래 두 줄 건반을 동시에 칠 수 있고, 로그인 없이 바로 사용합니다. 휴대폰·태블릿에서는 홈 화면에 추가(PWA)해서 가로로 돌려 사용하세요.
 
-배포 주소: https://minth215.github.io/YoutubeMusic/
+배포 주소: https://minth215.github.io/mewz/
 
 ## 기능
 
