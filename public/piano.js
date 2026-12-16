@@ -11,7 +11,7 @@ const WHITE_KEY_COUNT = 52;
 const DEFAULT_KEY_PX = 36;
 // 건반 수 +/− 버튼이 오가는 단계 (보이는 흰 건반 수)
 const VISIBLE_STEPS = [10, 14, 17, 21, 24, 28, 31, 35, 42, 52];
-const MAX_VOICES = 32;
+const MAX_VOICES = 48;
 const MASTER_VOLUME = 0.7;
 const STORAGE_KEY = 'dual-piano-settings';
 
@@ -203,7 +203,9 @@ function initAudio() {
   if (ctx.state !== 'running') resumeAudio(ctx);
 }
 
-function startVoice(keyMidi) {
+// keyMidi: 누른 건반(조 옮김 전). options.midi를 주면 조 옮김 없이 그 음을 내고(녹음 재생),
+// options.tone으로 음색을, options.when으로 시작 시각(AudioContext 시간)을 정할 수 있다.
+function startVoice(keyMidi, options = {}) {
   initAudio();
   const { ctx } = audio;
 
@@ -212,14 +214,14 @@ function startVoice(keyMidi) {
     stopVoice(oldest, 0.01);
   }
 
-  const midi = keyMidi + settings.transpose;
-  const now = ctx.currentTime;
+  const midi = options.midi != null ? options.midi : keyMidi + settings.transpose;
+  const now = Math.max(options.when || 0, ctx.currentTime);
   const freq = 440 * Math.pow(2, (midi - 69) / 12);
   const pitch = Math.min(Math.max((midi - 21) / 87, 0), 1);
 
   const gain = ctx.createGain();
   gain.connect(audio.master);
-  const build = VOICE_BUILDERS[settings.tone] || VOICE_BUILDERS.grand;
+  const build = VOICE_BUILDERS[options.tone || settings.tone] || VOICE_BUILDERS.grand;
   const { oscillators, nodes, endAt, release, startOffset } = build(ctx, gain, freq, pitch, now, midi);
 
   oscillators.forEach((osc) => {
@@ -432,12 +434,16 @@ const VOICE_BUILDERS = {
   },
 };
 
-function stopVoice(voice, timeConstant = voice && voice.release) {
-  if (!voice || voice.stopped) return;
+// when: 소리를 줄이기 시작할 시각 (녹음 재생에서 미리 예약할 때). 없으면 지금.
+function stopVoice(voice, timeConstant = voice && voice.release, when = 0) {
+  if (!voice || voice.stopped || !audio.ctx) return;
   voice.stopped = true;
-  const now = audio.ctx.currentTime;
+  const now = Math.max(when, audio.ctx.currentTime);
   const param = voice.gain.gain;
-  if (param.cancelAndHoldAtTime) {
+  if (now > audio.ctx.currentTime + 0.001) {
+    // 앞으로의 시각: 그때까지는 원래 울림을 두고, 그 시각부터 줄인다
+    param.cancelScheduledValues(now);
+  } else if (param.cancelAndHoldAtTime) {
     param.cancelAndHoldAtTime(now);
   } else {
     const current = param.value;
@@ -457,6 +463,7 @@ function stopVoice(voice, timeConstant = voice && voice.release) {
 }
 
 function setSustain(on) {
+  if (pianoEvents.sustain && on !== sustainOn) pianoEvents.sustain(on);
   sustainOn = on;
   settings.sustain = on;
   saveSettings();
@@ -476,11 +483,23 @@ function setKeyActive(keyEl, delta) {
   keyEl.classList.toggle('active', keyEl.presses > 0);
 }
 
+// 녹음(recorder.js)이 연주를 받아 적을 수 있게 알려 주는 곳
+const pianoEvents = {
+  noteStart: null, // (sourceId, soundingMidi, row)
+  noteEnd: null, // (sourceId)
+  sustain: null, // (on)
+  background: null, // ()
+};
+
 function pressKey(sourceId, keyEl) {
   releaseSource(sourceId);
-  const voice = startVoice(Number(keyEl.dataset.midi));
+  const keyMidi = Number(keyEl.dataset.midi);
+  const voice = startVoice(keyMidi);
   activeSources.set(sourceId, { keyEl, voice });
   setKeyActive(keyEl, 1);
+  if (pianoEvents.noteStart) {
+    pianoEvents.noteStart(sourceId, keyMidi + settings.transpose, keyEl.closest('.row').dataset.row);
+  }
 }
 
 function releaseSource(sourceId) {
@@ -488,6 +507,7 @@ function releaseSource(sourceId) {
   if (!source) return;
   activeSources.delete(sourceId);
   setKeyActive(source.keyEl, -1);
+  if (pianoEvents.noteEnd) pianoEvents.noteEnd(sourceId);
   if (sustainOn) {
     sustainedVoices.add(source.voice);
   } else {
@@ -772,6 +792,7 @@ function keyForCode(code) {
 window.addEventListener('keydown', (event) => {
   if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
   if (event.target instanceof HTMLInputElement) return;
+  if (document.documentElement.classList.contains('recordings-open')) return;
   const key = keyForCode(event.code);
   if (!key) return;
   event.preventDefault();
@@ -930,6 +951,7 @@ zoomButtons.forEach((btn) => {
 // 서스테인 페달 상태는 그대로 둔다.
 function suspendForBackground() {
   releaseAll();
+  if (pianoEvents.background) pianoEvents.background();
   discardAudio();
 }
 

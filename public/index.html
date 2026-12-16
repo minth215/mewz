@@ -109,6 +109,21 @@
       </div>
 
       <div class="toolbar-side right">
+        <span class="rec-time" id="rec-time" aria-live="off" hidden>0:00</span>
+        <button type="button" id="rec-btn" class="icon-btn rec-btn" aria-pressed="false" aria-label="녹음 시작" title="녹음">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle class="rec-dot" cx="12" cy="12" r="6.5" />
+            <rect class="rec-stop" x="7.5" y="7.5" width="9" height="9" rx="1.5" />
+          </svg>
+        </button>
+        <button type="button" id="list-btn" class="icon-btn" aria-label="녹음 목록" title="녹음 목록">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="5" cy="6.5" r="1.4" fill="currentColor" />
+            <circle cx="5" cy="12" r="1.4" fill="currentColor" />
+            <circle cx="5" cy="17.5" r="1.4" fill="currentColor" />
+            <path d="M9.5 6.5h10M9.5 12h10M9.5 17.5h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          </svg>
+        </button>
         <div class="dropdown">
           <button type="button" id="cat-btn" class="cat-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="cat-menu" aria-label="메뉴" title="메뉴">
             <!-- 턱시도 고양이: 외곽선은 참고 이미지를 그대로 따랐고, 눈과 가슴 무늬는 앱 아이콘과 같다. 아래쪽은 메뉴 바 가장자리에서 잘린 모양 -->
@@ -168,8 +183,45 @@
         <div class="keyboard"><div class="strip"></div></div>
       </section>
     </main>
+
+    <!-- 녹음 목록 (메뉴 바의 목록 버튼으로 연다) -->
+    <section class="recordings" id="recordings" aria-label="녹음 목록" hidden>
+      <header class="rec-header">
+        <button type="button" class="icon-btn" id="rec-back" aria-label="건반으로 돌아가기" title="건반으로">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6 8.5 12l6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        </button>
+        <h1>녹음 목록</h1>
+        <span class="rec-storage" id="rec-storage"></span>
+        <button type="button" class="text-btn" id="rec-import">가져오기</button>
+        <input type="file" id="rec-import-file" accept=".json,application/json" hidden />
+      </header>
+
+      <div class="rec-actions">
+        <label class="rec-check-all"><input type="checkbox" id="rec-select-all" /> <span>전체 선택</span></label>
+        <span class="rec-selected" id="rec-selected"></span>
+        <button type="button" class="primary-btn" id="rec-play-selected" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5Z" fill="currentColor" /></svg>
+          함께 재생
+        </button>
+        <button type="button" class="text-btn" id="rec-export-selected" disabled>내보내기</button>
+        <button type="button" class="text-btn danger" id="rec-delete-selected" disabled>삭제</button>
+      </div>
+
+      <div class="rec-player" id="rec-player" hidden>
+        <span class="rec-player-label" id="rec-player-label">재생 중</span>
+        <div class="rec-progress"><div class="rec-progress-bar" id="rec-progress-bar"></div></div>
+        <span class="rec-player-time" id="rec-player-time">0:00 / 0:00</span>
+        <button type="button" class="text-btn" id="rec-stop">정지</button>
+      </div>
+
+      <ul class="rec-list" id="rec-list"></ul>
+      <p class="rec-empty" id="rec-empty" hidden>아직 녹음이 없어요. 메뉴 바의 ● 버튼을 눌러 녹음해 보세요.</p>
+    </section>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
   </div>
 
   <script src="piano.js"></script>
+  <script src="recorder.js"></script>
 </body>
 </html>
