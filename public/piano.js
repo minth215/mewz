@@ -63,12 +63,61 @@ const TRANSPOSE_MIN = -12;
 const TRANSPOSE_MAX = 12;
 const KEY_NAMES = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
 
-// 해머가 현을 때리는 '톡' 소리에 쓰는 짧은 잡음
-function makeNoise(ctx, seconds) {
-  const buffer = ctx.createBuffer(1, Math.round(ctx.sampleRate * seconds), ctx.sampleRate);
+/* ---------- 그랜드 피아노 음원 ---------- */
+
+// 반음 3개 간격(C, D♯, F♯, A)으로 녹음한 29개 음. 나머지 음은 가까운 음의 재생 속도를 바꿔 낸다.
+const PIANO_SAMPLE_NAMES = [];
+for (let octave = 1; octave <= 7; octave++) {
+  ['C', 'Ds', 'Fs', 'A'].forEach((name) => PIANO_SAMPLE_NAMES.push(`${name}${octave}`));
+}
+PIANO_SAMPLE_NAMES.push('C8');
+
+const piano = { ready: false, samples: [] };
+
+function sampleMidi(name) {
+  const base = { C: 0, Ds: 3, Fs: 6, A: 9 }[name.replace(/\d+$/, '')];
+  return base + (Number(name.match(/\d+$/)[0]) + 1) * 12;
+}
+
+function decodeAudio(ctx, data) {
+  // 구형 Safari는 콜백 방식만 지원한다
+  return new Promise((resolve, reject) => {
+    const result = ctx.decodeAudioData(data, resolve, reject);
+    if (result && result.then) result.then(resolve, reject);
+  });
+}
+
+// 첫 소리가 바로 나도록, 음원 앞의 무음(인코더가 넣는 여백) 길이를 재 둔다
+function leadingSilence(buffer) {
   const data = buffer.getChannelData(0);
-  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-  return buffer;
+  let peak = 0;
+  for (let i = 0; i < data.length; i++) peak = Math.max(peak, Math.abs(data[i]));
+  const threshold = peak * 0.02;
+  for (let i = 0; i < data.length; i++) {
+    if (Math.abs(data[i]) > threshold) return Math.max(i / buffer.sampleRate - 0.002, 0);
+  }
+  return 0;
+}
+
+// 화면을 열자마자 받아 두고, 모두 준비되면 그때부터 녹음 음원으로 소리를 낸다
+async function loadPianoSamples() {
+  const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!Offline || !window.fetch) return;
+  const decoder = new Offline(1, 1, 44100);
+  try {
+    piano.samples = await Promise.all(
+      PIANO_SAMPLE_NAMES.map(async (name) => {
+        const response = await fetch(`samples/piano/${name}.mp3`);
+        if (!response.ok) throw new Error(`${name}: ${response.status}`);
+        const buffer = await decodeAudio(decoder, await response.arrayBuffer());
+        return { midi: sampleMidi(name), buffer, offset: leadingSilence(buffer) };
+      })
+    );
+    piano.ready = true;
+  } catch (error) {
+    // 받지 못하면(오프라인 첫 실행 등) 합성 피아노를 계속 쓴다
+    console.warn('피아노 음원을 불러오지 못했습니다', error);
+  }
 }
 
 function makeWave(ctx, harmonics) {
@@ -108,7 +157,6 @@ function initAudio() {
   master.connect(compressor);
   compressor.connect(ctx.destination);
 
-  audio.noise = makeNoise(ctx, 0.08);
   audio.waves = {
     // 파이프 오르간: 기음과 옥타브(2·4·8배음) 위주로 겹친 파형
     organ: makeWave(ctx, [0, 1, 0.7, 0.28, 0.5, 0.1, 0.22, 0, 0.16]),
@@ -136,10 +184,11 @@ function startVoice(keyMidi) {
   const gain = ctx.createGain();
   gain.connect(audio.master);
   const build = VOICE_BUILDERS[settings.tone] || VOICE_BUILDERS.grand;
-  const { oscillators, nodes, endAt, release } = build(ctx, gain, freq, pitch, now);
+  const { oscillators, nodes, endAt, release, startOffset } = build(ctx, gain, freq, pitch, now, midi);
 
   oscillators.forEach((osc) => {
-    osc.start(now);
+    if (osc instanceof AudioBufferSourceNode) osc.start(now, startOffset || 0);
+    else osc.start(now);
     if (endAt) osc.stop(endAt);
   });
 
@@ -164,9 +213,36 @@ function sine(ctx, freq, detune = 0) {
 // 음색마다 오실레이터를 만들어 out(음량 엔벨로프)에 연결한다.
 // endAt: 저절로 소리가 끝나는 시각(없으면 건반을 뗄 때까지 계속), release: 뗐을 때 줄어드는 시간 상수
 const VOICE_BUILDERS = {
-  // 배음을 하나씩 따로 만들어(가산 합성) 높은 배음일수록 먼저 사라지게 한다.
-  // 처음엔 밝다가 금방 부드러워지는 피아노 특유의 음색 변화와, 쳤을 때 빨리 줄었다가 길게 남는 울림을 흉내 낸다.
-  grand(ctx, out, freq, pitch, now) {
+  // 실제 그랜드 피아노를 녹음한 음원을 재생한다. 음원을 아직 받는 중이면 합성음으로 대신한다.
+  grand(ctx, out, freq, pitch, now, midi) {
+    if (piano.ready) {
+      // 가장 가까운 녹음 음을 골라 재생 속도로 음높이를 맞춘다 (최대 반음 1~2개 차이)
+      let sample = piano.samples[0];
+      piano.samples.forEach((s) => {
+        if (Math.abs(s.midi - midi) < Math.abs(sample.midi - midi)) sample = s;
+      });
+      const rate = Math.pow(2, (midi - sample.midi) / 12);
+      const source = ctx.createBufferSource();
+      source.buffer = sample.buffer;
+      source.playbackRate.value = rate;
+      const level = ctx.createGain();
+      level.gain.value = 0.42;
+      source.connect(level);
+      level.connect(out);
+      out.gain.setValueAtTime(1, now);
+      return {
+        oscillators: [source],
+        nodes: [source, level],
+        endAt: now + (sample.buffer.duration - sample.offset) / rate,
+        release: 0.12,
+        startOffset: sample.offset,
+      };
+    }
+    return VOICE_BUILDERS.synthPiano(ctx, out, freq, pitch, now);
+  },
+
+  // 음원을 받기 전에 쓰는 합성 피아노: 배음을 하나씩 만들어 높은 배음일수록 먼저 사라지게 한다
+  synthPiano(ctx, out, freq, pitch, now) {
     const tail = 2.6 - 2.15 * pitch; // 길게 남는 울림의 시간 상수 (저음일수록 김)
     const level = 0.13;
     // 저음은 배음이 풍부하고 고음은 기음 위주
@@ -213,22 +289,6 @@ const VOICE_BUILDERS = {
         nodes.push(unison, ug);
       }
     });
-
-    // 해머 소리
-    const hammer = ctx.createBufferSource();
-    hammer.buffer = audio.noise;
-    const hammerFilter = ctx.createBiquadFilter();
-    hammerFilter.type = 'bandpass';
-    hammerFilter.frequency.value = Math.min(freq * 3, 3500);
-    hammerFilter.Q.value = 0.9;
-    const hammerGain = ctx.createGain();
-    hammerGain.gain.setValueAtTime(level * 0.35, now);
-    hammerGain.gain.setTargetAtTime(0, now, 0.012);
-    hammer.connect(hammerFilter);
-    hammerFilter.connect(hammerGain);
-    hammerGain.connect(out);
-    hammer.start(now);
-    nodes.push(hammer, hammerFilter, hammerGain);
 
     out.gain.setValueAtTime(1, now);
 
@@ -841,3 +901,4 @@ window.addEventListener('orientationchange', handleResize);
 setTone(settings.tone);
 setTranspose(settings.transpose);
 initRows();
+loadPianoSamples();
