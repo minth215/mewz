@@ -24,7 +24,7 @@ body {
   height: 100%;
   background: var(--bg);
   color: var(--text);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  font-family: "Paperlogy", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   overflow: hidden;
   overscroll-behavior: none;
   touch-action: manipulation;
@@ -269,6 +269,34 @@ body {
   height: 100%;
 }
 
+/* 보이는 건반 수 조절 */
+.zoom {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.zoom-btn {
+  width: 30px;
+  height: 30px;
+  font-size: 17px;
+  line-height: 1;
+}
+
+.zoom-btn:disabled,
+.nav-step:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.zoom-label {
+  min-width: 52px;
+  font-size: 11px;
+  color: var(--muted);
+  text-align: center;
+  white-space: nowrap;
+}
+
 /* ---------- 범위 미니맵 ---------- */
 
 .navigator {
@@ -281,9 +309,21 @@ body {
 
 .nav-step {
   flex: 0 0 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   height: 30px;
-  font-size: 18px;
-  line-height: 1;
+  padding: 0;
+}
+
+.nav-step svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .minimap {
@@ -509,4 +549,12 @@ body {
 /* 조 목록은 체크 표시 대신 선택된 칸을 밝게 표시한다 */
 .transpose-menu .menu-option::before {
   display: none;
+}
+
+/* 버튼·입력창도 앱 글꼴(페이퍼로지)을 쓰게 한다 */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
 }

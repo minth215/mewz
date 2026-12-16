@@ -18,6 +18,9 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icons/muse-icon-4a-192.png" />
 <link rel="icon" type="image/svg+xml" href="icons/muse-icon-4a.svg" />
 
+<link rel="preload" href="fonts/Paperlogy-4Regular.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="preload" href="fonts/Paperlogy-6SemiBold.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="fonts/paperlogy.css" />
 <link rel="stylesheet" href="piano.css" />
 <script>
   // 첫 화면을 그리기 전에 레이아웃 모드를 정한다.
@@ -94,14 +97,14 @@
 
         <div class="transpose" role="group" aria-label="조 옮김">
           <span class="transpose-caption">조 옮김</span>
-          <button type="button" class="nav-step" data-transpose="-1" aria-label="반음 내리기">‹</button>
+          <button type="button" class="nav-step" data-transpose="-1" aria-label="반음 내리기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6 8.5 12l6 6" /></svg></button>
           <div class="dropdown">
             <button type="button" id="transpose-btn" class="select-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="transpose-menu">
               <span class="transpose-label">C(0)</span>
             </button>
             <div class="dropdown-menu transpose-menu" id="transpose-menu" role="menu" aria-label="조 선택" hidden></div>
           </div>
-          <button type="button" class="nav-step" data-transpose="1" aria-label="반음 올리기">›</button>
+          <button type="button" class="nav-step" data-transpose="1" aria-label="반음 올리기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6" /></svg></button>
         </div>
       </div>
 
@@ -134,9 +137,9 @@
       <div class="midbar">
         <div class="toolbar-side left"></div>
         <div class="navigator" data-row="upper">
-          <button type="button" class="nav-step" data-step="-7" aria-label="위 건반 한 옥타브 왼쪽으로">‹</button>
+          <button type="button" class="nav-step" data-step="-7" aria-label="위 건반 한 옥타브 왼쪽으로"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6 8.5 12l6 6" /></svg></button>
           <div class="minimap" role="slider" aria-label="위 건반 범위"><div class="minimap-keys"></div><div class="minimap-window"></div></div>
-          <button type="button" class="nav-step" data-step="7" aria-label="위 건반 한 옥타브 오른쪽으로">›</button>
+          <button type="button" class="nav-step" data-step="7" aria-label="위 건반 한 옥타브 오른쪽으로"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6" /></svg></button>
         </div>
         <div class="toolbar-side right"></div>
       </div>
@@ -148,9 +151,9 @@
       <div class="midbar">
         <div class="toolbar-side left"></div>
         <div class="navigator" data-row="lower">
-          <button type="button" class="nav-step" data-step="-7" aria-label="아래 건반 한 옥타브 왼쪽으로">‹</button>
+          <button type="button" class="nav-step" data-step="-7" aria-label="아래 건반 한 옥타브 왼쪽으로"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6 8.5 12l6 6" /></svg></button>
           <div class="minimap" role="slider" aria-label="아래 건반 범위"><div class="minimap-keys"></div><div class="minimap-window"></div></div>
-          <button type="button" class="nav-step" data-step="7" aria-label="아래 건반 한 옥타브 오른쪽으로">›</button>
+          <button type="button" class="nav-step" data-step="7" aria-label="아래 건반 한 옥타브 오른쪽으로"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6" /></svg></button>
         </div>
         <div class="toolbar-side right">
           <div class="zoom" aria-label="보이는 건반 수">

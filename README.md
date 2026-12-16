@@ -42,6 +42,8 @@ iOS에서는 무음 스위치가 켜져 있어도 소리가 나도록 설정되�
 npx serve public
 ```
 
-## 음원 출처
+## 음원·글꼴 출처
 
 그랜드 피아노 음원은 [tonejs-instruments](https://github.com/Makefully-Studios/tonejs-instruments)의 피아노 샘플(npm `tonejs-instrument-piano-mp3`, MIT 라이선스) 중 29개 음을 골라, 길이를 6초 이내로 자르고 모노 96kbps로 다시 인코딩한 것입니다.
+
+글꼴은 [페이퍼로지(Paperlogy)](https://freesentation.blog/paperlogyfont)(이주임, SIL Open Font License 1.1)를 `public/fonts`에 담아 씁니다 (Regular·SemiBold·Bold).

@@ -1,0 +1,28 @@
+/*
+ * 페이퍼로지(Paperlogy) — 이주임(Lee Juim) 디자인, SIL Open Font License 1.1
+ * https://freesentation.blog/paperlogyfont
+ * 앱에서 쓰는 굵기(400·600·700)만 직접 담아 오프라인에서도 쓸 수 있게 했다.
+ */
+@font-face {
+  font-family: "Paperlogy";
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url("Paperlogy-4Regular.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Paperlogy";
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  src: url("Paperlogy-6SemiBold.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Paperlogy";
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  src: url("Paperlogy-7Bold.woff2") format("woff2");
+}
