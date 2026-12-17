@@ -259,6 +259,7 @@
           함께 재생
         </button>
         <button type="button" class="text-btn" id="rec-along-selected" disabled>불러오기</button>
+        <button type="button" class="text-btn" id="rec-copy-selected" disabled>복사</button>
         <button type="button" class="text-btn" id="rec-export-selected" disabled>내보내기</button>
         <button type="button" class="text-btn danger" id="rec-delete-selected" disabled>삭제</button>
       </div>
@@ -283,11 +284,29 @@
           <h1 id="sheet-title">악보</h1>
           <span class="sheet-info" id="sheet-info"></span>
         </div>
+        <button type="button" class="icon-btn" id="sheet-edit" aria-label="악보 고치기" title="고치기" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 19.5 5.6 15 15.8 4.8a1.6 1.6 0 0 1 2.3 0l1.1 1.1a1.6 1.6 0 0 1 0 2.3L9 18.4Z M13.8 6.8l3.4 3.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        </button>
         <button type="button" class="round-btn" id="sheet-toggle" aria-label="재생"></button>
       </header>
       <div class="sheet-progress seek-bar" data-seek><div class="seek-fill" id="sheet-progress-bar"></div></div>
       <div class="sheet-times"><span id="sheet-current">0:00</span><span id="sheet-total">0:00</span></div>
       <div class="sheet-scroll" id="sheet-scroll"></div>
+      <div class="sheet-editbar" id="sheet-editbar" role="toolbar" aria-label="악보 고치기" hidden>
+        <span class="edit-hint" id="edit-hint" aria-live="polite">음표를 위아래로 끌어서 바꿔요</span>
+        <button type="button" class="icon-btn small" id="edit-flat" aria-label="반음 내리기" title="반음 내리기" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5v16.5c3.6-1.6 7.5-4 7.5-6.8 0-2.6-3.3-3-7.5-.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        </button>
+        <button type="button" class="icon-btn small" id="edit-sharp" aria-label="반음 올리기" title="반음 올리기" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4v16.5M14.5 3.5V20M6.5 10.2l11-2.7M6.5 16.5l11-2.7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" /></svg>
+        </button>
+        <button type="button" class="icon-btn small" id="edit-undo" aria-label="되돌리기" title="되돌리기" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.5 4.5 10 9 14.5M5 10h9a5 5 0 0 1 0 10h-3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        </button>
+        <span class="edit-gap"></span>
+        <button type="button" class="text-btn" id="edit-cancel">취소</button>
+        <button type="button" class="primary-btn" id="edit-save" disabled>수정</button>
+      </div>
     </section>
 
     <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>

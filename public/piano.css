@@ -1413,3 +1413,90 @@ textarea {
   font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
+
+/* ---------- 악보 고치기 ---------- */
+
+#sheet-edit[hidden] {
+  display: none;
+}
+
+.sheet-editbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 6px 8px 6px 12px;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+}
+
+.sheet-editbar[hidden] {
+  display: none;
+}
+
+.edit-hint {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.edit-gap {
+  flex: 0 0 4px;
+}
+
+.sheet-editbar .primary-btn {
+  padding: 0 16px;
+}
+
+.sheet-view.editing .sheet-scroll {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.sheet-view.editing .abcjs-notehead {
+  cursor: grab;
+}
+
+/* 고른 음표 · 끄는 중인 음표 */
+.sheet-score .edit-selected,
+.sheet-view.editing .sheet-now .edit-selected {
+  fill: #6cc7ff;
+  stroke: #6cc7ff;
+  stroke-width: 1.2px;
+}
+
+.sheet-score .edit-dragging {
+  cursor: grabbing;
+}
+
+.narrow .sheet-editbar {
+  gap: 4px;
+  padding-left: 10px;
+}
+
+/* 방금 복사한 녹음 */
+.rec-item.just-added {
+  animation: just-added 1.6s ease-out;
+}
+
+@keyframes just-added {
+  0%,
+  30% {
+    background: rgba(207, 238, 43, 0.16);
+  }
+  100% {
+    background: transparent;
+  }
+}
+
+/* 고치기 막대를 가리지 않게 알림을 위로 */
+.sheet-view.editing ~ .toast {
+  bottom: calc(76px + env(safe-area-inset-bottom));
+}

@@ -295,16 +295,19 @@
     return items.length === 1 ? items[0].title : `${items.length}개 함께`;
   }
 
+  function scheduleFor(items) {
+    const events = items.flatMap(buildSchedule).sort((a, b) => a.start - b.start);
+    return { events, total: Math.max(...items.map((item) => item.duration), ...events.map((e) => e.end), 1) };
+  }
+
   function loadSession(items, mode, { fromList = false } = {}) {
     endSession();
     if (items.length === 0) return null;
-    const events = items.flatMap(buildSchedule).sort((a, b) => a.start - b.start);
     player.session = {
       items,
       ids: new Set(items.map((item) => item.id)),
       mode,
-      events,
-      total: Math.max(...items.map((item) => item.duration), ...events.map((e) => e.end), 1),
+      ...scheduleFor(items),
       fromList,
     };
     player.position = 0;
@@ -661,8 +664,10 @@
   async function openSheet(items) {
     initAudio(); // 누른 순간에 오디오를 깨워 둔다 (iOS는 손으로 누른 때에만 소리를 켤 수 있다)
     endSession();
+    if (edit.active) leaveEdit(items[0]);
     sheet.items = items;
     sheet.rendered = false;
+    renderEditBar();
     sheet.blocks = items.map((item) => ({ item, score: MuseScore.buildScore(item) }));
     sheetTitle.textContent = items.length === 1 ? items[0].title : `${items.length}개 함께 재생`;
     sheetInfo.textContent = items.length === 1 ? tempoText(sheet.blocks[0].score) : '';
@@ -678,6 +683,7 @@
     if (sheet.items !== items || sheetView.hidden) return; // 그 사이에 나갔으면 그만
     renderSheet();
     sheetScroll.scrollTop = 0;
+    renderEditBar();
     loadSession(items, 'sheet');
     play();
   }
@@ -747,9 +753,10 @@
       block.lit = [null, null];
     });
     sheet.rendered = true;
+    markSelection();
   }
 
-  function updateSheet(t) {
+  function updateSheet(t, follow = true) {
     if (!sheet.rendered) return;
     sheet.blocks.forEach((block) => {
       block.voices.forEach((tokens, v) => {
@@ -768,7 +775,8 @@
     const token = block && (block.lit[0] || block.lit[1]);
     if (token && token !== sheet.followed) {
       sheet.followed = token;
-      scrollToToken(block, token);
+      // 음표를 끄는 동안에는 화면을 움직이지 않는다
+      if (follow && !edit.drag) scrollToToken(block, token);
     }
   }
 
@@ -816,11 +824,25 @@
     if (sheetView.hidden) return;
     sheetView.hidden = true;
     if (player.session && player.session.mode === 'sheet') endSession();
+    // 고치던 중에 나가면 저장하지 않은 것은 버린다
+    if (edit.active) {
+      const dirty = edit.undo.length > 0;
+      leaveEdit(edit.original);
+      if (dirty) {
+        sheet.rendered = false;
+        showToast('저장하지 않은 수정은 버렸어요');
+      }
+    }
   }
 
-  document.getElementById('sheet-back').addEventListener('click', () => {
-    if (location.hash === '#sheet') history.back();
-    else route();
+  const sheetBackBtn = document.getElementById('sheet-back');
+  sheetBackBtn.addEventListener('click', () => {
+    const leave = () => {
+      if (location.hash === '#sheet') history.back();
+      else route();
+    };
+    if (edit.active && edit.undo.length > 0) confirmThen(sheetBackBtn, leave, '한 번 더 누르면 고친 것을 버리고 나가요');
+    else leave();
   });
 
   // 화면 크기가 바뀌면(기기를 돌리는 등) 악보를 다시 그린다
@@ -835,6 +857,297 @@
     }, 250);
   });
 
+  /* ---------- 악보 고치기 ---------- */
+  // 연필 버튼을 누르면 고치기 모드: 음표를 위아래로 끌면 다른 음으로 바뀌고(조표를 따름), 바로 들어 볼 수 있다.
+  // 아래쪽 '수정'을 눌러야 녹음 자체에 저장된다.
+
+  const sheetEditBtn = document.getElementById('sheet-edit');
+  const editBar = document.getElementById('sheet-editbar');
+  const editHint = document.getElementById('edit-hint');
+  const editFlatBtn = document.getElementById('edit-flat');
+  const editSharpBtn = document.getElementById('edit-sharp');
+  const editUndoBtn = document.getElementById('edit-undo');
+  const editCancelBtn = document.getElementById('edit-cancel');
+  const editSaveBtn = document.getElementById('edit-save');
+
+  const STAFF_STEP = (93 * 30) / 720; // abcjs 악보에서 줄과 칸 사이 한 칸의 높이 (악보 좌표)
+  const LOWEST_MIDI = 21;
+  const HIGHEST_MIDI = 108;
+
+  const edit = {
+    active: false,
+    original: null, // 저장된 녹음
+    draft: null, // 고치는 중인 사본 (악보·재생은 이것으로)
+    key: 0, // 고치는 동안 조표를 고정
+    undo: [], // 이전 notes들
+    selected: null, // 고른 음표의 녹음 안 음 번호들
+    drag: null,
+  };
+
+  function enterEdit() {
+    if (edit.active || sheet.items.length !== 1 || !sheet.rendered) return;
+    const original = sheet.items[0];
+    edit.active = true;
+    edit.original = original;
+    edit.draft = { ...original, notes: original.notes.map((n) => n.slice()) };
+    edit.key = sheet.blocks[0].score.key;
+    edit.undo = [];
+    edit.selected = null;
+    sheet.items = [edit.draft];
+    sheetView.classList.add('editing');
+    rebuildSheet();
+    renderEditBar();
+  }
+
+  // 고치기 모드를 끝내고 item(저장된 녹음)을 보여 줄 상태로 돌린다 (악보는 다시 그리지 않음)
+  function leaveEdit(item) {
+    edit.active = false;
+    edit.original = null;
+    edit.draft = null;
+    edit.undo = [];
+    edit.selected = null;
+    edit.drag = null;
+    sheetView.classList.remove('editing');
+    if (item) sheet.items = [item];
+    renderEditBar();
+  }
+
+  function cancelEdit() {
+    leaveEdit(edit.original);
+    rebuildSheet();
+  }
+
+  async function saveEdit() {
+    if (!edit.active || edit.undo.length === 0) return;
+    const original = edit.original;
+    const next = { ...original, notes: edit.draft.notes.map((n) => n.slice()), sheetKey: edit.key, editedAt: Date.now() };
+    editSaveBtn.disabled = true;
+    try {
+      await recordStore.put(next);
+    } catch {
+      showToast('수정한 것을 저장하지 못했어요');
+      renderEditBar();
+      return;
+    }
+    Object.assign(original, next); // 목록에 있는 같은 녹음도 바뀐 것으로
+    leaveEdit(original);
+    rebuildSheet();
+    showToast('수정했어요');
+  }
+
+  // 지금 sheet.items로 악보를 다시 만들고 그린다 (보던 위치와 재생은 그대로)
+  function rebuildSheet() {
+    sheet.blocks = sheet.items.map((item) => ({ item, score: MuseScore.buildScore(item, edit.active ? { key: edit.key } : {}) }));
+    if (sheet.items.length === 1) sheetInfo.textContent = tempoText(sheet.blocks[0].score);
+    const top = sheetScroll.scrollTop;
+    renderSheet();
+    sheetScroll.scrollTop = top;
+
+    const s = player.session;
+    if (!s || s.mode !== 'sheet') return;
+    const wasPlaying = player.playing;
+    const position = wasPlaying && audio.ctx === player.ctx ? elapsedMs() : player.position;
+    halt();
+    Object.assign(s, scheduleFor(sheet.items), { items: sheet.items });
+    player.position = Math.min(Math.max(position, 0), s.total);
+    if (wasPlaying) {
+      play();
+    } else {
+      updateSheet(player.position, false);
+      renderPlayer();
+    }
+  }
+
+  function renderEditBar() {
+    editBar.hidden = !edit.active;
+    sheetEditBtn.hidden = edit.active || sheet.items.length !== 1;
+    if (!edit.active) return;
+    const changed = edit.undo.length > 0;
+    editUndoBtn.disabled = !changed;
+    editSaveBtn.disabled = !changed;
+    const midi = edit.selected ? edit.draft.notes[edit.selected[0]][1] : null;
+    editFlatBtn.disabled = midi === null || midi <= LOWEST_MIDI;
+    editSharpBtn.disabled = midi === null || midi >= HIGHEST_MIDI;
+    editHint.textContent = midi === null ? '음표를 위아래로 끌어서 바꿔요' : MuseScore.noteName(midi, edit.key);
+  }
+
+  // 녹음 안의 음(sources)들을 midi로 바꾼다
+  function changeNotes(sources, midi) {
+    const notes = edit.draft.notes;
+    if (midi < LOWEST_MIDI || midi > HIGHEST_MIDI || sources.every((i) => notes[i][1] === midi)) return;
+    edit.undo.push(notes.map((n) => n.slice()));
+    sources.forEach((i) => {
+      notes[i][1] = midi;
+    });
+    edit.selected = sources;
+    rebuildSheet();
+    renderEditBar();
+  }
+
+  function undoEdit() {
+    if (!edit.undo.length) return;
+    edit.draft.notes = edit.undo.pop();
+    rebuildSheet();
+    renderEditBar();
+  }
+
+  // 화음의 음표 머리들 (낮은 음부터)
+  function headsOf(token) {
+    if (!token.heads) {
+      const heads = token.els.flatMap((el) =>
+        el.classList && el.classList.contains('abcjs-notehead') ? [el] : [...el.querySelectorAll('.abcjs-notehead')]
+      );
+      const y = (el) => {
+        try {
+          return el.getBBox().y;
+        } catch {
+          return 0;
+        }
+      };
+      token.heads = heads.map((el) => ({ el, y: y(el) })).sort((a, b) => b.y - a.y).map((h) => h.el);
+    }
+    return token.heads;
+  }
+
+  function eachHead(callback) {
+    sheet.blocks.forEach((block) => {
+      if (!block.voices) return;
+      block.voices.forEach((tokens) =>
+        tokens.forEach((token) =>
+          headsOf(token).forEach((head, i) => {
+            const index = Math.min(i, token.midis.length - 1);
+            callback(head, token, index);
+          })
+        )
+      );
+    });
+  }
+
+  function markSelection() {
+    sheetScroll.querySelectorAll('.edit-selected').forEach((el) => el.classList.remove('edit-selected'));
+    if (!edit.active || !edit.selected) return;
+    const first = edit.selected[0];
+    eachHead((head, token, i) => {
+      if (token.members[i].includes(first)) head.classList.add('edit-selected');
+    });
+  }
+
+  // (x, y) 가까이 있는 음표 머리 (손가락이면 넉넉하게)
+  function findHead(x, y, radius) {
+    let best = null;
+    eachHead((head, token, i) => {
+      const r = head.getBoundingClientRect();
+      const d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+      if (d <= radius && (!best || d < best.d)) best = { d, head, token, i };
+    });
+    return best;
+  }
+
+  let previewVoice = null;
+  function previewNote(midi, source) {
+    if (!edit.active) return;
+    initAudio();
+    if (previewVoice) stopVoice(previewVoice, 0.04);
+    const note = edit.draft.notes[source];
+    const voice = startVoice(0, { midi, tone: (note && note[4]) || edit.draft.tone });
+    previewVoice = voice;
+    setTimeout(() => {
+      if (previewVoice !== voice) return;
+      stopVoice(voice, 0.12);
+      previewVoice = null;
+    }, 500);
+  }
+
+  sheetScroll.addEventListener('pointerdown', (event) => {
+    if (!edit.active || !sheet.rendered || edit.drag) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    const hit = findHead(event.clientX, event.clientY, event.pointerType === 'mouse' ? 8 : 20);
+    if (!hit) return; // 음표가 아닌 곳은 평소처럼 스크롤
+    event.preventDefault();
+    const { token, i, head } = hit;
+    const svg = head.ownerSVGElement;
+    const ctm = svg && svg.getScreenCTM();
+    edit.drag = {
+      id: event.pointerId,
+      head,
+      sources: token.members[i],
+      spelled: token.spelled[i],
+      midi: token.midis[i],
+      target: token.midis[i],
+      steps: 0,
+      startY: event.clientY,
+      // 손가락은 한 칸에 적어도 8px은 움직여야 다음 음으로 (악보 한 칸은 휴대폰에서 4px 남짓이라 너무 예민하다)
+      stepPx: Math.max(STAFF_STEP * (ctm ? Math.abs(ctm.d) || 1 : 1), event.pointerType === 'mouse' ? 0 : 8),
+    };
+    try {
+      sheetScroll.setPointerCapture(event.pointerId);
+    } catch {
+      // 지원하지 않으면 무시
+    }
+    edit.selected = token.members[i];
+    markSelection();
+    head.classList.add('edit-dragging');
+    renderEditBar();
+    previewNote(token.midis[i], token.members[i][0]);
+  });
+
+  sheetScroll.addEventListener('pointermove', (event) => {
+    const d = edit.drag;
+    if (!d || event.pointerId !== d.id) return;
+    event.preventDefault();
+    const steps = Math.round((d.startY - event.clientY) / d.stepPx);
+    if (steps === d.steps) return;
+    const target = MuseScore.stepPitch(d.spelled, steps, edit.key);
+    if (target < LOWEST_MIDI || target > HIGHEST_MIDI) return;
+    d.steps = steps;
+    d.head.setAttribute('transform', `translate(0 ${-steps * STAFF_STEP})`);
+    editHint.textContent =
+      target === d.midi ? MuseScore.noteName(d.midi, edit.key) : `${MuseScore.noteName(d.midi, edit.key)} → ${MuseScore.noteName(target, edit.key)}`;
+    if (target !== d.target) previewNote(target, d.sources[0]);
+    d.target = target;
+  });
+
+  function endDrag(event, commit) {
+    const d = edit.drag;
+    if (!d || event.pointerId !== d.id) return;
+    edit.drag = null;
+    d.head.classList.remove('edit-dragging');
+    if (commit && d.target !== d.midi) {
+      changeNotes(d.sources, d.target);
+    } else {
+      d.head.removeAttribute('transform');
+      renderEditBar();
+    }
+  }
+
+  sheetScroll.addEventListener('pointerup', (event) => endDrag(event, true));
+  sheetScroll.addEventListener('pointercancel', (event) => endDrag(event, false));
+  // 음표를 끄는 동안에는 악보가 스크롤되지 않게
+  const holdScroll = (event) => {
+    if (edit.drag) event.preventDefault();
+  };
+  sheetScroll.addEventListener('touchstart', holdScroll, { passive: false });
+  sheetScroll.addEventListener('touchmove', holdScroll, { passive: false });
+
+  function shiftSelected(delta) {
+    if (!edit.active || !edit.selected) return;
+    const sources = edit.selected;
+    const midi = edit.draft.notes[sources[0]][1] + delta;
+    if (midi < LOWEST_MIDI || midi > HIGHEST_MIDI) return;
+    changeNotes(sources, midi);
+    previewNote(midi, sources[0]);
+  }
+
+  sheetEditBtn.addEventListener('click', enterEdit);
+  editFlatBtn.addEventListener('click', () => shiftSelected(-1));
+  editSharpBtn.addEventListener('click', () => shiftSelected(1));
+  editUndoBtn.addEventListener('click', undoEdit);
+  editSaveBtn.addEventListener('click', saveEdit);
+  editCancelBtn.addEventListener('click', () => {
+    if (edit.undo.length > 0) confirmThen(editCancelBtn, cancelEdit, '한 번 더 누르면 고친 것을 버려요');
+    else cancelEdit();
+  });
+
   /* ---------- 녹음 목록 화면 ---------- */
 
   const recordingsView = document.getElementById('recordings');
@@ -845,6 +1158,7 @@
   const selectedEl = document.getElementById('rec-selected');
   const playSelectedBtn = document.getElementById('rec-play-selected');
   const alongSelectedBtn = document.getElementById('rec-along-selected');
+  const copySelectedBtn = document.getElementById('rec-copy-selected');
   const exportSelectedBtn = document.getElementById('rec-export-selected');
   const deleteSelectedBtn = document.getElementById('rec-delete-selected');
 
@@ -957,7 +1271,8 @@
       items = [];
       showToast('이 브라우저에서는 녹음 목록을 불러올 수 없어요');
     }
-    items.sort((a, b) => b.createdAt - a.createdAt);
+    // 녹음 시각 순 (복사본은 원본 바로 위)
+    items.sort((a, b) => b.createdAt - a.createdAt || (b.copiedAt || 0) - (a.copiedAt || 0));
     [...selected].forEach((id) => {
       if (!items.some((item) => item.id === id)) selected.delete(id);
     });
@@ -1033,6 +1348,12 @@
       () => loadAlong([item])
     );
 
+    const copy = iconButton(
+      '복사',
+      '<rect x="8.5" y="8.5" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.9" /><path d="M15.5 5.6V5a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 5v8A1.5 1.5 0 0 0 6 14.5h.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />',
+      () => copyRecordings([item])
+    );
+
     const share = iconButton(
       '파일로 내보내기',
       '<path d="M12 15V4m0 0L8 8m4-4 4 4M6 12v6.5h12V12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />',
@@ -1054,7 +1375,7 @@
 
     const buttons = document.createElement('div');
     buttons.className = 'rec-buttons';
-    buttons.append(along, share, remove);
+    buttons.append(along, copy, share, remove);
 
     li.append(check, play, info, buttons);
     return li;
@@ -1072,7 +1393,7 @@
   }
 
   // 지우기 같은 되돌릴 수 없는 동작은 한 번 더 눌러야 실행한다 (3초 안에)
-  function confirmThen(button, action) {
+  function confirmThen(button, action, message = '한 번 더 누르면 삭제해요') {
     if (button.classList.contains('confirming')) {
       button.classList.remove('confirming');
       clearTimeout(button.confirmTimer);
@@ -1080,8 +1401,40 @@
       return;
     }
     button.classList.add('confirming');
-    showToast('한 번 더 누르면 삭제해요');
+    showToast(message);
     button.confirmTimer = setTimeout(() => button.classList.remove('confirming'), 3000);
+  }
+
+  // 복사본: 녹음 시각은 원본 그대로, 제목 뒤에 (복사본)
+  function copyTitle(title) {
+    const suffix = ' (복사본)';
+    return title.slice(0, 100 - suffix.length) + suffix;
+  }
+
+  async function copyRecordings(list) {
+    if (list.length === 0) return;
+    const now = Date.now();
+    const copies = list.map((item, i) => ({
+      ...JSON.parse(JSON.stringify(item)),
+      id: newId(),
+      title: copyTitle(item.title),
+      copiedAt: now + i,
+    }));
+    try {
+      for (const copy of copies) await recordStore.put(copy);
+    } catch {
+      showToast('복사하지 못했어요');
+      return;
+    }
+    showToast(copies.length === 1 ? '복사했어요' : `${copies.length}개를 복사했어요`);
+    await renderList();
+    copies.forEach((copy, i) => {
+      const li = listEl.querySelector(`.rec-item[data-id="${copy.id}"]`);
+      if (!li) return;
+      li.classList.add('just-added');
+      setTimeout(() => li.classList.remove('just-added'), 1600);
+      if (i === 0) li.scrollIntoView({ block: 'nearest' });
+    });
   }
 
   function selectedItems() {
@@ -1093,6 +1446,7 @@
     selectedEl.textContent = count ? `${count}개 선택` : '';
     playSelectedBtn.disabled = count === 0;
     alongSelectedBtn.disabled = count === 0;
+    copySelectedBtn.disabled = count === 0;
     exportSelectedBtn.disabled = count === 0;
     deleteSelectedBtn.disabled = count === 0;
     selectAll.checked = items.length > 0 && count === items.length;
@@ -1131,6 +1485,7 @@
 
   playSelectedBtn.addEventListener('click', () => playItems(selectedItems()));
   alongSelectedBtn.addEventListener('click', () => loadAlong(selectedItems()));
+  copySelectedBtn.addEventListener('click', () => copyRecordings(selectedItems()));
   exportSelectedBtn.addEventListener('click', () => exportRecordings(selectedItems()));
   deleteSelectedBtn.addEventListener('click', () =>
     confirmThen(deleteSelectedBtn, async () => {
@@ -1218,6 +1573,9 @@
         : [],
     };
     if (Number.isInteger(item.transpose) && Math.abs(item.transpose) <= 12) result.transpose = item.transpose;
+    if (Number.isInteger(item.sheetKey) && item.sheetKey >= 0 && item.sheetKey < 12) result.sheetKey = item.sheetKey;
+    if (Number.isFinite(item.copiedAt)) result.copiedAt = item.copiedAt;
+    if (Number.isFinite(item.editedAt)) result.editedAt = item.editedAt;
     const m = item.metronome;
     if (m && MuseScore.METERS[m.meter] && Number.isFinite(m.bpm) && m.bpm >= 20 && m.bpm <= 300 && Number.isFinite(m.offset)) {
       result.metronome = { bpm: Math.round(m.bpm), meter: m.meter, offset: Math.round(m.offset) };

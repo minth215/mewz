@@ -214,8 +214,16 @@
 
   /* ---------- 악보 만들기 ---------- */
 
-  function buildScore(recording) {
-    const notes = (recording.notes || []).filter((n) => Number.isFinite(n[0]) && Number.isFinite(n[1]));
+  // options.key: 조표를 정해 준다 (악보를 고치는 동안 조표가 바뀌지 않게)
+  function buildScore(recording, options = {}) {
+    // 녹음 안의 몇 번째 음인지(sources)를 기억해 두어, 악보에서 음표를 고치면 녹음의 그 음을 바꿀 수 있게 한다
+    const notes = [];
+    const sources = [];
+    (recording.notes || []).forEach((n, i) => {
+      if (!Number.isFinite(n[0]) || !Number.isFinite(n[1])) return;
+      notes.push(n);
+      sources.push(i);
+    });
     const metro = recording.metronome && METERS[recording.metronome.meter] && recording.metronome.bpm > 0 ? recording.metronome : null;
     const meterId = metro ? metro.meter : '4/4';
     const meter = METERS[meterId];
@@ -244,7 +252,7 @@
       }
     }
 
-    const key = estimateKey(notes, recording.transpose);
+    const key = validKey(options.key) ?? validKey(recording.sheetKey) ?? estimateKey(notes, recording.transpose);
     const signature = signatureFor(key);
 
     // 페달을 밟고 있던 구간 (악보 위치)
@@ -262,10 +270,10 @@
 
     // 음 → 위치·길이 (16분음표 단위)
     const voices = [[], []];
-    notes.forEach(([start, midi, dur]) => {
+    notes.forEach(([start, midi, dur], i) => {
       const s = Math.round(timeline.posAt(start));
       const e = Math.max(Math.round(timeline.posAt(start + dur)), s + 1);
-      voices[midi >= 60 ? 0 : 1].push({ s, e, midi, start });
+      voices[midi >= 60 ? 0 : 1].push({ s, e, midi, start, source: sources[i] });
     });
 
     const bar = meter.unitsPerBar;
@@ -294,7 +302,8 @@
         // 박 끝 바로 앞에서 뗀 긴 음은 박 끝까지 (예: 2분음표를 살짝 짧게 친 것)
         if (end - s >= 3 && mod(end, meter.unitsPerBeat) === meter.unitsPerBeat - 1 && end + 1 <= next) end += 1;
         const midis = [...new Set(group.map((n) => n.midi))].sort((a, b) => a - b);
-        return { s: s - origin, e: end - origin, midis, startMs: Math.min(...group.map((n) => n.start)) };
+        const members = midis.map((m) => group.filter((n) => n.midi === m).map((n) => n.source));
+        return { s: s - origin, e: end - origin, midis, members, startMs: Math.min(...group.map((n) => n.start)) };
       });
     });
 
@@ -348,8 +357,10 @@
           text += `z${lengthText}`;
           return;
         }
+        const spelled = [];
         const pitches = piece.seg.midis.map((midi) => {
           const n = spell(midi, key, signature);
+          spelled.push(n);
           const id = `${n.letter}${n.octave}`;
           const current = id in barState ? barState[id] : signature.sig[n.letter] || 0;
           let prefix = '';
@@ -365,6 +376,10 @@
           offset: text.length,
           startMs: piece.first ? piece.seg.startMs : timeline.timeAt(piece.pos + origin),
           endMs: timeline.timeAt(piece.pos + piece.len + origin),
+          // 화음이면 낮은 음부터: 소리(midi), 녹음 안의 음 번호들, 악보에 적은 글자
+          midis: piece.seg.midis,
+          members: piece.seg.members,
+          spelled,
         });
         text += body + lengthText + (piece.tie ? '-' : '');
       });
@@ -398,11 +413,32 @@
       bpm: Math.round(bpm),
       estimated: !metro,
       keyLabel: KEY_LABELS[key],
+      key,
       bars: barCount,
     };
   }
 
-  const api = { buildScore, METERS };
+  function validKey(value) {
+    return Number.isInteger(value) && value >= 0 && value < 12 ? value : null;
+  }
+
+  // 악보에 적힌 음(spelled)을 오선 위에서 steps칸(줄·칸 하나씩) 옮긴 음. 조표를 따른다.
+  const LETTERS = 'CDEFGAB';
+  function stepPitch(spelled, steps, key) {
+    if (!steps) return spelled.midi;
+    const d = spelled.octave * 7 + LETTERS.indexOf(spelled.letter) + steps;
+    const letter = LETTERS[mod(d, 7)];
+    const octave = Math.floor(d / 7);
+    return (octave + 1) * 12 + LETTER_PC[letter] + (signatureFor(key).sig[letter] || 0);
+  }
+
+  // 화면에 보여 줄 음 이름 (예: F♯5)
+  function noteName(midi, key) {
+    const n = spell(midi, key, signatureFor(key));
+    return `${n.letter}${n.acc === 1 ? '♯' : n.acc === -1 ? '♭' : ''}${n.octave}`;
+  }
+
+  const api = { buildScore, stepPitch, noteName, METERS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MuseScore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
