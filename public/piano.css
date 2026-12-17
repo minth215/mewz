@@ -852,7 +852,7 @@ textarea {
   width: 100%;
   padding: 2px 4px;
   margin-left: -4px;
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--text);
   background: transparent;
@@ -1080,54 +1080,6 @@ textarea {
   white-space: normal;
 }
 
-/* ---------- 건반으로 재생할 때 메뉴 바의 재생 표시 ---------- */
-
-.play-chip {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 3px 0 12px;
-  background: rgba(207, 238, 43, 0.12);
-  border: 1px solid rgba(207, 238, 43, 0.5);
-  border-radius: 16px;
-}
-
-.play-chip[hidden] {
-  display: none;
-}
-
-.play-chip-time {
-  font-size: 12px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: #cfee2b;
-  white-space: nowrap;
-}
-
-.play-chip-stop {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  color: #15161a;
-  background: #cfee2b;
-  border: 0;
-  border-radius: 50%;
-  cursor: pointer;
-}
-
-.play-chip-stop svg {
-  width: 15px;
-  height: 15px;
-}
-
-.compact .play-chip {
-  height: 28px;
-}
-
 /* 녹음 목록의 재생 방식 고르기 */
 .view-mode button {
   min-width: 44px;
@@ -1277,8 +1229,8 @@ textarea {
   display: inline;
 }
 
-.portrait #sheet-time {
-  margin-left: auto;
+.portrait .sheet-heading {
+  flex-basis: 0;
 }
 
 /* iOS 26 홈 화면 앱에서 화면 아래쪽이 잘려 있을 때는 아래 여백을 두지 않는다 */
@@ -1308,4 +1260,156 @@ textarea {
 .recordings-open:not(.rotated) .app {
   padding-top: max(12px, env(safe-area-inset-top));
   background-color: #15161a;
+}
+
+/* ---------- 재생 위치 막대 (누르거나 끌어서 위치 옮기기) ---------- */
+
+.seek-bar {
+  box-sizing: content-box;
+  height: 4px;
+  padding: 8px 0;
+  background: var(--panel-border);
+  background-clip: content-box;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.rec-progress.seek-bar {
+  overflow: visible;
+}
+
+.seek-fill {
+  width: 0;
+  height: 100%;
+  background: #cfee2b;
+  border-radius: 2px;
+}
+
+/* ---------- 메뉴 바 가운데 플레이어 (불러와서 같이 치기, 건반 버전 재생) ---------- */
+
+.toolbar-player {
+  flex: 1.6 1 0;
+  min-width: 0;
+  max-width: 460px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 4px;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 18px;
+}
+
+.toolbar-player[hidden] {
+  display: none;
+}
+
+.tbp-toggle,
+.round-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  color: #15161a;
+  background: #cfee2b;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.tbp-toggle {
+  width: 28px;
+  height: 28px;
+}
+
+.tbp-toggle svg {
+  width: 16px;
+  height: 16px;
+}
+
+.tbp-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.tbp-title {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tbp-body .seek-bar {
+  height: 3px;
+  padding: 4px 0;
+}
+
+.tbp-time {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.tbp-close {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.tbp-close svg {
+  width: 16px;
+  height: 16px;
+}
+
+.compact .toolbar-player {
+  height: 32px;
+}
+
+.narrow .tbp-time {
+  display: none;
+}
+
+/* ---------- 악보 화면의 재생 버튼과 시간 ---------- */
+
+.round-btn {
+  width: 42px;
+  height: 42px;
+}
+
+.round-btn svg {
+  width: 22px;
+  height: 22px;
+}
+
+.round-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.sheet-times {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: space-between;
+  margin-top: -6px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
 }

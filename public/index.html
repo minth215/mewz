@@ -115,13 +115,20 @@
         </div>
       </div>
 
-      <div class="toolbar-side right">
-        <div class="play-chip" id="play-chip" hidden>
-          <span class="play-chip-time" id="play-chip-time">0:00 / 0:00</span>
-          <button type="button" class="play-chip-stop" id="play-chip-stop" aria-label="녹음 재생 멈추기" title="재생 멈추기">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" /></svg>
-          </button>
+      <!-- 녹음을 불러왔을 때(같이 치기) 또는 건반 버전으로 재생할 때 나오는 플레이어 -->
+      <div class="toolbar-player" id="tb-player" role="group" aria-label="녹음 플레이어" hidden>
+        <button type="button" class="tbp-toggle" id="tbp-toggle" aria-label="재생"></button>
+        <div class="tbp-body">
+          <span class="tbp-title" id="tbp-title"></span>
+          <div class="seek-bar" data-seek><div class="seek-fill" id="tbp-fill"></div></div>
         </div>
+        <span class="tbp-time" id="tbp-time">0:00 / 0:00</span>
+        <button type="button" class="tbp-close" id="tbp-close" aria-label="플레이어 닫기" title="닫기">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg>
+        </button>
+      </div>
+
+      <div class="toolbar-side right">
         <span class="rec-time" id="rec-time" aria-live="off" hidden>0:00</span>
         <div class="dropdown">
           <button type="button" id="metro-btn" class="icon-btn metro-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="metro-menu" aria-label="메트로놈" title="메트로놈">
@@ -251,13 +258,14 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5Z" fill="currentColor" /></svg>
           함께 재생
         </button>
+        <button type="button" class="text-btn" id="rec-along-selected" disabled>불러오기</button>
         <button type="button" class="text-btn" id="rec-export-selected" disabled>내보내기</button>
         <button type="button" class="text-btn danger" id="rec-delete-selected" disabled>삭제</button>
       </div>
 
       <div class="rec-player" id="rec-player" hidden>
         <span class="rec-player-label" id="rec-player-label">재생 중</span>
-        <div class="rec-progress"><div class="rec-progress-bar" id="rec-progress-bar"></div></div>
+        <div class="rec-progress seek-bar" data-seek><div class="rec-progress-bar seek-fill" id="rec-progress-bar"></div></div>
         <span class="rec-player-time" id="rec-player-time">0:00 / 0:00</span>
         <button type="button" class="text-btn" id="rec-stop">정지</button>
       </div>
@@ -275,10 +283,10 @@
           <h1 id="sheet-title">악보</h1>
           <span class="sheet-info" id="sheet-info"></span>
         </div>
-        <span class="rec-player-time" id="sheet-time">0:00 / 0:00</span>
-        <button type="button" class="primary-btn" id="sheet-toggle">정지</button>
+        <button type="button" class="round-btn" id="sheet-toggle" aria-label="재생"></button>
       </header>
-      <div class="rec-progress sheet-progress"><div class="rec-progress-bar" id="sheet-progress-bar"></div></div>
+      <div class="sheet-progress seek-bar" data-seek><div class="seek-fill" id="sheet-progress-bar"></div></div>
+      <div class="sheet-times"><span id="sheet-current">0:00</span><span id="sheet-total">0:00</span></div>
       <div class="sheet-scroll" id="sheet-scroll"></div>
     </section>
 

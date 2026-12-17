@@ -98,6 +98,13 @@
     return `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
+  // 녹음 시각: YYYY.MM.DD HH:MM:SS (24시간)
+  function formatDateTime(ms) {
+    const d = new Date(ms);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${formatDate(ms)}:${pad(d.getSeconds())}`;
+  }
+
   function newId() {
     return `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
   }
@@ -209,7 +216,7 @@
   // 앱이 백그라운드로 가면 녹음은 저장하고 재생은 멈춘다
   pianoEvents.background = () => {
     stopRecording();
-    stopPlayback();
+    pause();
   };
 
   recBtn.addEventListener('click', () => {
@@ -244,25 +251,39 @@
     });
   }
 
-  const playerEl = document.getElementById('rec-player');
-  const playerLabel = document.getElementById('rec-player-label');
-  const playerTime = document.getElementById('rec-player-time');
-  const progressBar = document.getElementById('rec-progress-bar');
-  const listBtn = document.getElementById('list-btn');
-  const chipEl = document.getElementById('play-chip');
-  const chipTime = document.getElementById('play-chip-time');
+  const PLAY_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5Z" fill="currentColor" /></svg>';
+  const PAUSE_ICON =
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5.5" width="4" height="13" rx="1" fill="currentColor" /><rect x="13.5" y="5.5" width="4" height="13" rx="1" fill="currentColor" /></svg>';
+  const STOP_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" /></svg>';
 
+  const listBtn = document.getElementById('list-btn');
+  // 녹음 목록 화면 아래쪽의 재생 막대
+  const listPlayer = document.getElementById('rec-player');
+  const listPlayerLabel = document.getElementById('rec-player-label');
+  const listPlayerTime = document.getElementById('rec-player-time');
+  const listPlayerFill = document.getElementById('rec-progress-bar');
+  // 메뉴 바 가운데의 플레이어
+  const barPlayer = document.getElementById('tb-player');
+  const barToggle = document.getElementById('tbp-toggle');
+  const barTitle = document.getElementById('tbp-title');
+  const barFill = document.getElementById('tbp-fill');
+  const barTime = document.getElementById('tbp-time');
+
+  /*
+   * 재생은 '세션' 단위: 무엇을(items) 어떻게(mode) 틀지 정해 두고, 재생·일시 정지·위치 옮기기를 한다.
+   *   keys  — 목록에서 건반 버전으로 재생: 건반에 불을 켜고, 끝나거나 닫으면 목록으로 돌아간다
+   *   along — 불러와서 같이 치기: 메뉴 바 플레이어로 틀어 두고 들으면서 친다 (건반 불빛 없음)
+   *   sheet — 악보 버전
+   */
   const player = {
+    session: null, // { items, ids, mode, events, total, fromList }
     playing: false,
-    mode: 'keys', // 'keys' 건반에 불을 켜며 / 'sheet' 악보를 보며
-    ids: new Set(),
-    fromList: false, // 녹음 목록에서 건반 버전으로 틀었으면 끝난 뒤 목록으로 돌아간다
-    events: [],
+    position: 0, // 멈춰 있을 때의 위치 (ms)
+    lastT: 0,
     index: 0,
     pending: [], // 소리를 낸 뒤 아직 줄이기를 예약하지 않은 음: { voice, end }
-    startAt: 0, // AudioContext 시각
+    startAt: 0, // 녹음 0ms에 해당하는 AudioContext 시각
     ctx: null,
-    total: 0,
     timer: null,
     raf: 0,
     timeText: '',
@@ -270,46 +291,138 @@
 
   const LOOKAHEAD = 0.2; // 초: 이만큼 앞의 음까지 미리 예약한다
 
-  function playRecordings(items, mode) {
-    stopPlayback();
-    if (items.length === 0) return;
+  function sessionLabel(items) {
+    return items.length === 1 ? items[0].title : `${items.length}개 함께`;
+  }
+
+  function loadSession(items, mode, { fromList = false } = {}) {
+    endSession();
+    if (items.length === 0) return null;
+    const events = items.flatMap(buildSchedule).sort((a, b) => a.start - b.start);
+    player.session = {
+      items,
+      ids: new Set(items.map((item) => item.id)),
+      mode,
+      events,
+      total: Math.max(...items.map((item) => item.duration), ...events.map((e) => e.end), 1),
+      fromList,
+    };
+    player.position = 0;
+    renderPlayer();
+    return player.session;
+  }
+
+  function play() {
+    const s = player.session;
+    if (!s || player.playing) return;
     initAudio();
-    player.mode = mode;
-    player.fromList = false;
-    player.events = items.flatMap(buildSchedule).sort((a, b) => a.start - b.start);
-    player.total = Math.max(...items.map((item) => item.duration), ...player.events.map((e) => e.end));
-    player.ids = new Set(items.map((item) => item.id));
-    player.index = 0;
+    if (player.position >= s.total - 50) player.position = 0;
+    const from = player.position;
+    const first = s.events.findIndex((e) => e.start >= from);
+    player.index = first < 0 ? s.events.length : first;
     player.pending = [];
     player.ctx = audio.ctx;
-    player.startAt = audio.ctx.currentTime + 0.12;
+    player.startAt = audio.ctx.currentTime + 0.12 - from / 1000;
+    player.lastT = from;
     player.playing = true;
     player.timeText = '';
-    if (mode === 'keys') startKeyLights(player.events);
-    playerLabel.textContent = items.length === 1 ? items[0].title : `${items.length}개 함께 재생 중`;
-    playerEl.hidden = false;
-    chipEl.hidden = mode !== 'keys';
-    listBtn.classList.add('playing');
+    if (s.mode === 'keys') startKeyLights(s.events, from);
+    if (s.mode === 'sheet') {
+      clearSheetHighlights();
+      if (from === 0) sheetScroll.scrollTo({ top: 0 });
+    }
     tickPlayback();
     player.timer = setInterval(tickPlayback, 25);
     player.raf = requestAnimationFrame(frame);
-    renderPlayingState();
-    renderSheetToggle();
+    renderPlayer();
+  }
+
+  // 소리와 화면 갱신을 멈춘다 (위치는 그대로)
+  function halt() {
+    if (!player.playing) return;
+    player.playing = false;
+    clearInterval(player.timer);
+    cancelAnimationFrame(player.raf);
+    player.pending.forEach((item) => stopVoice(item.voice, 0.05));
+    player.pending = [];
+    clearKeyLights();
+  }
+
+  function pause() {
+    if (!player.playing) return;
+    const t = audio.ctx === player.ctx ? elapsedMs() : player.lastT;
+    player.position = Math.min(Math.max(t, 0), player.session.total);
+    halt();
+    renderPlayer();
+  }
+
+  function togglePlay() {
+    if (player.playing) pause();
+    else play();
+  }
+
+  function seek(ms) {
+    const s = player.session;
+    if (!s) return;
+    const wasPlaying = player.playing;
+    halt();
+    player.position = Math.min(Math.max(ms, 0), s.total);
+    if (s.mode === 'sheet') {
+      clearSheetHighlights();
+      updateSheet(player.position);
+    }
+    if (wasPlaying) play();
+    else renderPlayer();
+  }
+
+  // 세션을 끝낸다 (플레이어를 닫는다)
+  function endSession() {
+    if (!player.session) return;
+    halt();
+    if (player.session.mode === 'sheet') clearSheetHighlights();
+    player.session = null;
+    player.position = 0;
+    renderPlayer();
+  }
+
+  // 닫기(✕)·정지: 목록에서 건반 버전으로 튼 것이면 목록으로 돌아간다
+  // (그 사이 녹음을 시작했으면 녹음이 끊기지 않게 건반 화면에 남는다)
+  function finishSession() {
+    const s = player.session;
+    const backToList = s && s.mode === 'keys' && s.fromList;
+    endSession();
+    if (backToList && !recording.active && !document.hidden && !appRoot.classList.contains('recordings-open')) {
+      openRecordings();
+    }
+  }
+
+  // 끝까지 재생했을 때: 건반 버전은 목록으로, 나머지는 처음으로 돌아가 멈춘다
+  function reachedEnd() {
+    const s = player.session;
+    if (s.mode === 'keys' && s.fromList) {
+      finishSession();
+      return;
+    }
+    halt();
+    player.position = 0;
+    if (s.mode === 'sheet') clearSheetHighlights();
+    renderPlayer();
   }
 
   // 소리 예약
   function tickPlayback() {
     if (!player.playing) return;
-    // 오디오가 새로 만들어졌으면(백그라운드 복귀 등) 이어서 재생할 수 없으므로 멈춘다
+    // 오디오가 새로 만들어졌으면(백그라운드 복귀 등) 이어서 재생할 수 없으므로 일시 정지한다
     if (!audio.ctx || audio.ctx !== player.ctx) {
-      stopPlayback();
+      pause();
       return;
     }
+    const s = player.session;
     const now = audio.ctx.currentTime;
     const horizon = now + LOOKAHEAD;
 
-    while (player.index < player.events.length && player.startAt + player.events[player.index].start / 1000 < horizon) {
-      const event = player.events[player.index++];
+    while (player.index < s.events.length && player.startAt + s.events[player.index].start / 1000 < horizon) {
+      const event = s.events[player.index++];
       const voice = startVoice(0, { midi: event.midi, tone: event.tone, when: player.startAt + event.start / 1000 });
       player.pending.push({ voice, end: player.startAt + event.end / 1000 });
     }
@@ -320,67 +433,114 @@
       return false;
     });
 
-    if (player.index >= player.events.length && player.pending.length === 0 && now > player.startAt + player.total / 1000 + 0.3) {
-      finishPlayback();
+    if (player.index >= s.events.length && player.pending.length === 0 && now > player.startAt + s.total / 1000 + 0.3) {
+      reachedEnd();
     }
   }
 
   // 지금 들리는 위치 (ms)
   function elapsedMs() {
     const ctx = audio.ctx;
-    if (!ctx) return 0;
+    if (!ctx) return player.lastT;
     return (ctx.currentTime - (ctx.outputLatency || 0) - player.startAt) * 1000;
+  }
+
+  // 시간·진행 막대 표시
+  function showTime(t) {
+    const s = player.session;
+    const total = s ? s.total : 0;
+    const shown = Math.min(Math.max(t, 0), total);
+    const text = `${formatTime(shown)} / ${formatTime(total)}`;
+    if (text !== player.timeText) {
+      player.timeText = text;
+      listPlayerTime.textContent = text;
+      barTime.textContent = text;
+      sheetCurrent.textContent = formatTime(shown);
+      sheetTotal.textContent = formatTime(total);
+    }
+    const width = `${total ? (shown / total) * 100 : 0}%`;
+    listPlayerFill.style.width = width;
+    barFill.style.width = width;
+    sheetProgress.style.width = width;
   }
 
   // 화면 갱신: 진행 막대, 건반 불빛, 악보 표시
   function frame() {
     if (!player.playing) return;
     const t = elapsedMs();
-    const shown = Math.min(Math.max(t, 0), player.total);
-    const timeText = `${formatTime(shown)} / ${formatTime(player.total)}`;
-    if (timeText !== player.timeText) {
-      player.timeText = timeText;
-      playerTime.textContent = timeText;
-      chipTime.textContent = timeText;
-      sheetTime.textContent = timeText;
-    }
-    const width = `${player.total ? (shown / player.total) * 100 : 100}%`;
-    progressBar.style.width = width;
-    sheetProgress.style.width = width;
-    if (player.mode === 'keys') updateKeyLights(t);
-    else updateSheet(t);
+    player.lastT = t;
+    showTime(t);
+    if (player.session.mode === 'keys') updateKeyLights(t);
+    if (player.session.mode === 'sheet') updateSheet(t);
     player.raf = requestAnimationFrame(frame);
   }
 
-  function stopPlayback() {
-    if (!player.playing) return;
-    player.playing = false;
-    clearInterval(player.timer);
-    cancelAnimationFrame(player.raf);
-    player.pending.forEach((item) => stopVoice(item.voice, 0.05));
-    player.pending = [];
-    player.ids.clear();
-    clearKeyLights();
-    clearSheetHighlights();
-    playerEl.hidden = true;
-    chipEl.hidden = true;
-    listBtn.classList.remove('playing');
-    renderPlayingState();
-    renderSheetToggle();
-  }
-
-  document.getElementById('rec-stop').addEventListener('click', stopPlayback);
-  // 재생이 끝나거나 메뉴 바의 정지를 누르면: 목록에서 건반 버전으로 튼 것이면 목록으로 돌아간다
-  // (그 사이 녹음을 시작했으면 녹음이 끊기지 않게 건반 화면에 남는다)
-  function finishPlayback() {
-    const backToList = player.mode === 'keys' && player.fromList;
-    stopPlayback();
-    if (backToList && !recording.active && !document.hidden && !appRoot.classList.contains('recordings-open')) {
-      openRecordings();
+  // 플레이어들(메뉴 바, 목록 아래, 악보 화면)의 모양을 지금 상태에 맞춘다
+  function renderPlayer() {
+    const s = player.session;
+    const onKeys = Boolean(s) && s.mode !== 'sheet';
+    barPlayer.hidden = !onKeys;
+    listPlayer.hidden = !onKeys;
+    if (s) {
+      const label = sessionLabel(s.items);
+      barTitle.textContent = label;
+      listPlayerLabel.textContent = label;
     }
+    barToggle.innerHTML = player.playing ? PAUSE_ICON : PLAY_ICON;
+    barToggle.setAttribute('aria-label', player.playing ? '일시 정지' : '재생');
+    sheetToggle.innerHTML = player.playing ? PAUSE_ICON : PLAY_ICON;
+    sheetToggle.setAttribute('aria-label', player.playing ? '일시 정지' : '재생');
+    sheetToggle.disabled = !sheet.rendered;
+    listBtn.classList.toggle('playing', player.playing);
+    player.timeText = '';
+    showTime(player.playing ? player.lastT : player.position);
+    renderPlayingState();
   }
 
-  document.getElementById('play-chip-stop').addEventListener('click', finishPlayback);
+  barToggle.addEventListener('click', togglePlay);
+  document.getElementById('tbp-close').addEventListener('click', finishSession);
+  document.getElementById('rec-stop').addEventListener('click', finishSession);
+
+  // 진행 막대를 누르거나 끌어서 위치를 옮긴다 (건반 화면이 돌아가 있으면 세로 방향이 막대의 길이 방향)
+  function makeSeekable(bar) {
+    let dragging = false;
+    let resume = false;
+    const fraction = (event) => {
+      const rect = bar.getBoundingClientRect();
+      const rotated = appRoot.classList.contains('rotated') && !bar.closest('.recordings, .sheet-view');
+      const f = rotated ? (event.clientY - rect.top) / rect.height : (event.clientX - rect.left) / rect.width;
+      return Math.min(Math.max(f, 0), 1);
+    };
+    const place = (event) => {
+      if (!player.session) return;
+      player.position = fraction(event) * player.session.total;
+      player.timeText = '';
+      showTime(player.position);
+    };
+    bar.addEventListener('pointerdown', (event) => {
+      if (!player.session) return;
+      event.preventDefault();
+      dragging = true;
+      resume = player.playing;
+      if (player.playing) pause();
+      bar.setPointerCapture(event.pointerId);
+      place(event);
+    });
+    bar.addEventListener('pointermove', (event) => {
+      if (dragging) place(event);
+    });
+    const end = (event) => {
+      if (!dragging) return;
+      dragging = false;
+      place(event);
+      seek(player.position);
+      if (resume) play();
+    };
+    bar.addEventListener('pointerup', end);
+    bar.addEventListener('pointercancel', end);
+  }
+
+  document.querySelectorAll('[data-seek]').forEach(makeSeekable);
 
   /* ---------- 건반 버전: 재생되는 음의 건반에 불을 켠다 ---------- */
 
@@ -405,10 +565,12 @@
     return soundingMidi - settings.transpose;
   }
 
-  function startKeyLights(events) {
+  function startKeyLights(events, from = 0) {
     keyLights.events = events;
-    keyLights.index = 0;
+    const first = events.findIndex((e) => e.start >= from);
+    keyLights.index = first < 0 ? events.length : first;
     keyLights.active = [];
+    if (from > 0) return;
     // 칠 음들이 보이도록 각 줄의 범위를 옮긴다 (다 들어가지 않으면 첫 음부터)
     ['upper', 'lower'].forEach((rowName) => {
       const whites = events.filter((e) => e.row === rowName).map((e) => whiteIndex(keyMidiFor(e.midi))).filter((w) => w >= 0);
@@ -457,7 +619,8 @@
   const sheetView = document.getElementById('sheet');
   const sheetTitle = document.getElementById('sheet-title');
   const sheetInfo = document.getElementById('sheet-info');
-  const sheetTime = document.getElementById('sheet-time');
+  const sheetCurrent = document.getElementById('sheet-current');
+  const sheetTotal = document.getElementById('sheet-total');
   const sheetToggle = document.getElementById('sheet-toggle');
   const sheetScroll = document.getElementById('sheet-scroll');
   const sheetProgress = document.getElementById('sheet-progress-bar');
@@ -497,14 +660,12 @@
 
   async function openSheet(items) {
     initAudio(); // 누른 순간에 오디오를 깨워 둔다 (iOS는 손으로 누른 때에만 소리를 켤 수 있다)
-    stopPlayback();
+    endSession();
     sheet.items = items;
     sheet.rendered = false;
     sheet.blocks = items.map((item) => ({ item, score: MuseScore.buildScore(item) }));
     sheetTitle.textContent = items.length === 1 ? items[0].title : `${items.length}개 함께 재생`;
     sheetInfo.textContent = items.length === 1 ? tempoText(sheet.blocks[0].score) : '';
-    sheetTime.textContent = '';
-    sheetProgress.style.width = '0%';
     if (location.hash !== '#sheet') history.pushState(null, '', '#sheet');
     showSheet();
     sheetMessage('악보를 그리는 중…');
@@ -517,7 +678,8 @@
     if (sheet.items !== items || sheetView.hidden) return; // 그 사이에 나갔으면 그만
     renderSheet();
     sheetScroll.scrollTop = 0;
-    playRecordings(items, 'sheet');
+    loadSession(items, 'sheet');
+    play();
   }
 
   function measuresPerLine(width) {
@@ -634,19 +796,11 @@
     sheet.followed = null;
   }
 
-  function renderSheetToggle() {
-    const playing = player.playing && player.mode === 'sheet';
-    sheetToggle.textContent = playing ? '정지' : '다시 재생';
-    sheetToggle.disabled = !sheet.rendered;
-  }
-
   sheetToggle.addEventListener('click', () => {
-    if (player.playing && player.mode === 'sheet') {
-      stopPlayback();
-    } else if (sheet.rendered) {
-      initAudio();
-      sheetScroll.scrollTo({ top: 0 });
-      playRecordings(sheet.items, 'sheet');
+    if (player.session && player.session.mode === 'sheet') togglePlay();
+    else if (sheet.rendered) {
+      loadSession(sheet.items, 'sheet');
+      play();
     }
   });
 
@@ -661,7 +815,7 @@
   function hideSheet() {
     if (sheetView.hidden) return;
     sheetView.hidden = true;
-    if (player.mode === 'sheet') stopPlayback();
+    if (player.session && player.session.mode === 'sheet') endSession();
   }
 
   document.getElementById('sheet-back').addEventListener('click', () => {
@@ -677,6 +831,7 @@
     resizeTimer = setTimeout(() => {
       clearSheetHighlights();
       renderSheet();
+      if (!player.playing && player.session && player.session.mode === 'sheet') updateSheet(player.position);
     }, 250);
   });
 
@@ -689,6 +844,7 @@
   const selectAll = document.getElementById('rec-select-all');
   const selectedEl = document.getElementById('rec-selected');
   const playSelectedBtn = document.getElementById('rec-play-selected');
+  const alongSelectedBtn = document.getElementById('rec-along-selected');
   const exportSelectedBtn = document.getElementById('rec-export-selected');
   const deleteSelectedBtn = document.getElementById('rec-delete-selected');
 
@@ -777,9 +933,17 @@
     } else {
       initAudio();
       closeRecordings();
-      playRecordings(list, 'keys');
-      player.fromList = true;
+      loadSession(list, 'keys', { fromList: true });
+      play();
     }
+  }
+
+  // 불러와서 같이 치기: 건반 화면으로 돌아가 메뉴 바에 플레이어를 띄운다 (재생은 ▶로)
+  function loadAlong(list) {
+    if (list.length === 0) return;
+    initAudio();
+    loadSession(list, 'along');
+    closeRecordings();
   }
 
   listBtn.addEventListener('click', openRecordings);
@@ -854,17 +1018,20 @@
     });
     const meta = document.createElement('span');
     meta.className = 'rec-meta';
-    const parts = [formatTime(item.duration), `${item.notes.length}음`, TONES[item.tone] || ''];
-    if (item.metronome) parts.push(`메트로놈 ${item.metronome.bpm} ${item.metronome.meter}`);
-    parts.push(formatDate(item.createdAt));
-    meta.textContent = parts.join(' · ');
+    meta.textContent = `${formatDateTime(item.createdAt)} · ${formatTime(item.duration)}`;
     info.append(title, meta);
 
     const play = iconButton('재생', '<path d="M8 5.5v13l10.5-6.5Z" fill="currentColor" />', () => {
-      if (player.playing && player.ids.size === 1 && player.ids.has(item.id)) stopPlayback();
+      if (isSoloPlaying(item.id)) finishSession();
       else playItems([item]);
     });
     play.classList.add('rec-play');
+
+    const along = iconButton(
+      '불러와서 같이 치기',
+      '<rect x="3.5" y="5" width="17" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" /><path d="M9.2 19v-5.5M14.8 19v-5.5" stroke="currentColor" stroke-width="1.6" /><path d="M7.6 5v8.5h3.2V5M13.2 5v8.5h3.2V5" fill="currentColor" />',
+      () => loadAlong([item])
+    );
 
     const share = iconButton(
       '파일로 내보내기',
@@ -876,7 +1043,7 @@
       '삭제',
       '<path d="M5.5 7h13M10 7V5h4v2M7.5 7l.8 12h7.4l.8-12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />',
       () => confirmThen(remove, async () => {
-        if (player.ids.has(item.id)) stopPlayback();
+        if (player.session && player.session.ids.has(item.id)) endSession();
         await recordStore.remove(item.id);
         selected.delete(item.id);
         showToast('삭제했어요');
@@ -887,7 +1054,7 @@
 
     const buttons = document.createElement('div');
     buttons.className = 'rec-buttons';
-    buttons.append(share, remove);
+    buttons.append(along, share, remove);
 
     li.append(check, play, info, buttons);
     return li;
@@ -925,6 +1092,7 @@
     const count = selected.size;
     selectedEl.textContent = count ? `${count}개 선택` : '';
     playSelectedBtn.disabled = count === 0;
+    alongSelectedBtn.disabled = count === 0;
     exportSelectedBtn.disabled = count === 0;
     deleteSelectedBtn.disabled = count === 0;
     selectAll.checked = items.length > 0 && count === items.length;
@@ -934,17 +1102,20 @@
     });
   }
 
+  function isSoloPlaying(id) {
+    const s = player.session;
+    return Boolean(s) && player.playing && s.mode !== 'along' && s.ids.size === 1 && s.ids.has(id);
+  }
+
   function renderPlayingState() {
     listEl.querySelectorAll('.rec-item').forEach((li) => {
-      const playing = player.playing && player.ids.has(li.dataset.id);
-      li.classList.toggle('playing', playing);
+      const s = player.session;
+      li.classList.toggle('playing', Boolean(s) && player.playing && s.ids.has(li.dataset.id));
       const play = li.querySelector('.rec-play');
       if (play) {
-        const solo = playing && player.ids.size === 1;
+        const solo = isSoloPlaying(li.dataset.id);
         play.setAttribute('aria-label', solo ? '정지' : '재생');
-        play.innerHTML = solo
-          ? '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" /></svg>'
-          : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5Z" fill="currentColor" /></svg>';
+        play.innerHTML = solo ? STOP_ICON : PLAY_ICON;
       }
     });
   }
@@ -959,11 +1130,12 @@
   });
 
   playSelectedBtn.addEventListener('click', () => playItems(selectedItems()));
+  alongSelectedBtn.addEventListener('click', () => loadAlong(selectedItems()));
   exportSelectedBtn.addEventListener('click', () => exportRecordings(selectedItems()));
   deleteSelectedBtn.addEventListener('click', () =>
     confirmThen(deleteSelectedBtn, async () => {
       const targets = selectedItems();
-      if (targets.some((item) => player.ids.has(item.id))) stopPlayback();
+      if (player.session && targets.some((item) => player.session.ids.has(item.id))) endSession();
       for (const item of targets) await recordStore.remove(item.id);
       selected.clear();
       showToast(`${targets.length}개를 삭제했어요`);
